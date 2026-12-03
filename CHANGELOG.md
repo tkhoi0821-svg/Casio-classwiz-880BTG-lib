@@ -3,6 +3,32 @@
 All notable changes. Versions before 1.0.0 were developed without access to the real panel for most of the new
 features; see "Verified vs not verified" in the README.
 
+## 1.3.0
+- **CasioMath**: a from-scratch expression parser and evaluator with Casio-style "natural display". Draws an
+  expression and its result as a textbook formula (stacked fractions, a real root sign, raised exponents) instead of
+  flat text, via `drawInput`/`drawResult`. Supports `+ - * / ^`, implicit multiplication, `%` `!` `²` `³`,
+  parentheses, the Unicode `× ÷ − √ π`, variables `A`-`F x y z M` and `Ans`, and the functions `sqrt cbrt abs sin cos
+  tan asin acos atan sinh cosh tanh ln log exp floor ceil mod gcd lcm ncr npr min max`. Produces **exact results**
+  (`isExact()`/`exactParts()`) as `p/q * sqrt(r) * pi^k` for fractions, surds, multiples of pi, and the common special
+  angles (`sin(30)` = 1/2, `cos(45)` = sqrt(2)/2 ...), falling back to a decimal (with scientific notation for very
+  large/small values) when no closed form exists. Reports `SYNTAX_ERROR` / `MATH_ERROR` / `STACK_ERROR` like a real
+  Casio, with the error position for syntax errors. No heap: a fixed pool of syntax-tree nodes.
+- **CasioCalc**: the calculator "app" on top of CasioMath — a UTF-8-aware editable input line with cursor movement,
+  an 8-entry scrolling history (`scrollBack`), `Ans`, and the S⇔D toggle (`setExact`/`toggleExact`) to flip every
+  shown result between its exact and decimal form. `draw()` lays out history + current input + a live result preview,
+  clipped to whatever screen region you give it.
+- **WraithButtonMatrix**: a key-navigable button grid built on `WraithUI::custom()` (no changes to WraithUI itself),
+  for an on-screen keypad — a calculator, a PIN pad, a game controller. Arrow-key navigation with wraparound, a click
+  callback carrying the pressed label, blank/disabled cells.
+- Example `Calculator`: a full 5x5 scientific keypad (trig, powers, roots, S⇔D, Ans) driving a `CasioCalc`. Guide:
+  `docs/CALCULATOR.md`.
+- Tests (`extras/host_test`): 105 cases for CasioMath (arithmetic, precedence, every function, angle modes,
+  variables/Ans, all four error kinds, exact results across fractions/surds/pi/special angles, decimal formatting),
+  CasioCalc (editing, history ring buffer, Ans, S⇔D, region clipping) and WraithButtonMatrix (navigation, focus
+  integration, drawing) — all passing, sources free of warnings under `-Wall -Wextra`. The `Calculator` example
+  compiles and runs under AddressSanitizer + UndefinedBehaviorSanitizer with several key sequences with no issues
+  found. Not run on hardware yet.
+
 ## 1.2.0
 - **Icons in text**: 53 vector symbols (wifi, bluetooth, battery levels, charge, arrows, play/pause/stop, home, gear, check, close,
   plus/minus, warning, info, bell, lock, mail, heart, star, sun, moon, trash, edit, refresh, search, menu, power, volume, mute,
