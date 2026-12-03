@@ -243,6 +243,96 @@ Generated from the headers in `src/` by `tools/gen_api.py` (do not edit by hand)
 - `bool update(uint32_t nowMs)` - Call from loop() with millis(). Redraws and calls lcd.display() only when something changed (animations ~30 fps); returns true if a frame was sent.
 - `void draw()` - render the current screen into the framebuffer only
 
+## WraithButtonMatrix
+`#include <WraithButtonMatrix.h>`
+
+> WraithButtonMatrix v0.1 - a custom-drawn, key-navigable button grid for WraithUI (e.g. a calculator keypad). Built on top of WraithUI::custom(), so it needs no changes to WraithUI itself.   Author: GrayKazu static const char* LABELS[] = {"7","8","9","/", "4","5","6","*", "1","2","3","-", "0",".","=","+"}; WraithButtonMatrix mat(ui, lcd, LABELS, 4, 4); uint8_t id = mat.create(screen, x, y, w, h); ui.on(id, [](uint8_t, uint8_t ev, int16_t v, void* user) { if (ev == WraithUI::EV_CLICK) ((WraithButtonMatrix*)user)->onPress(v);   // v = button index into the labels array }, &mat);
+
+### `class WraithButtonMatrix`
+
+- `typedef void (*PressCb)(uint8_t index, const char* label, void* user)`
+- `WraithButtonMatrix(WraithUI& ui, CasioST75256& lcd, const char* const* labels, uint8_t cols, uint8_t rows)` - labels: cols*rows strings, row-major. A label starting with '\0'+something is not supported; use "" for a blank/disabled cell.
+- `uint8_t create(uint8_t screen, int16_t x, int16_t y, int16_t w, int16_t h)`
+- `uint8_t id() const`
+- `void onPress(PressCb cb, void* user = nullptr)`
+- `int16_t selected() const`
+- `void setSelected(int16_t idx)`
+- `void setColor(uint8_t fg, uint8_t bg, uint8_t border)`
+- `bool moveKey(WraithUI::Key k)` - WraithUI reports clicks via the normal event path (ui.on(id, ...)); this fires when that click lands on a non-empty cell. It is also safe to drive the matrix yourself: call moveKey()/press() from your own key handler if you are not routing through WraithUI's focus system (e.g. a dedicated calculator screen with no other focusable widgets).
+- `void press()`
+- `void draw(int16_t x, int16_t y, int16_t w, int16_t h, bool focused)` - blank cell: no button drawn
+
+## CasioMath (expression engine)
+`#include <CasioMath.h>`
+
+> CasioMath v0.1 - expression engine with Casio-style "natural display" for CasioST75256.   Author: GrayKazu
+
+### `class CasioMath`
+
+- `enum Angle : uint8_t { DEG, RAD, GRAD }`
+- `enum Status : uint8_t { OK, SYNTAX_ERROR, MATH_ERROR, STACK_ERROR }`
+- `static const uint16_t MAX_NODES = 176`
+- `static const uint16_t MAX_INPUT = 150`
+- `Status evaluate(const char* expr)`
+- `Status status() const`
+- `int16_t errorPos() const`
+- `double value() const`
+- `bool isExact() const`
+- `struct Ex { int64_t p, q, r; int8_t k; }`
+- `bool exactParts(int64_t* p, int64_t* q, int64_t* r, int8_t* k) const`
+- `static bool exNorm(Ex* e)`
+- `void setAngle(Angle a)`
+- `Angle angle() const`
+- `void setVar(char name, double v)`
+- `double var(char name) const`
+- `void commitAns()`
+- `double ans() const`
+- `static void formatDecimal(double v, char* out, size_t n, uint8_t digits = 10)`
+- `struct Box { int16_t w, h, base; }`
+- `Box measureInput(CasioST75256& lcd)`
+- `Box measureResult(CasioST75256& lcd, bool exact = true)`
+- `Box drawInput(CasioST75256& lcd, int16_t x, int16_t y, uint8_t color = 3)`
+- `Box drawResult(CasioST75256& lcd, int16_t x, int16_t y, bool exact = true, uint8_t color = 3)`
+
+## CasioCalc (calculator app)
+`#include <CasioCalc.h>`
+
+> CasioCalc v0.1 - calculator "app" on top of CasioMath + CasioST75256: input editing, history, S<>D toggle.   Author: GrayKazu CasioCalc calc(lcd); calc.typeChar("2"); calc.typeChar("+"); calc.typeChar("3"); calc.enter();                 // evaluate, push to history, become the new "Ans" calc.draw();  lcd.display();  // shows the input line, the result (exact or decimal), and scrolls the history above it Designed to be driven by a WraithUI buttonmatrix (see WraithUI::buttonmatrix) or any other key source: typeChar() takes the same strings a button would carry ("7", "sin(", "sqrt(", "+", "^", ".", "\xCF\x80" for pi ...).
+
+### `class CasioCalc`
+
+- `static const uint8_t MAX_HISTORY = 8` - past input/result pairs kept for scrolling
+- `static const uint16_t LINE_CAP = CasioMath::MAX_INPUT`
+- `explicit CasioCalc(CasioST75256& lcd, int16_t x = 0, int16_t y = 0, int16_t w = 0, int16_t h = 0)`
+#### editing the current line (cursor-aware, UTF-8 safe)
+
+- `bool typeChar(const char* s)` - insert at the cursor; rejects what would overflow the line
+- `bool backspace()`
+- `void moveCursor(int dir)` - -1 / +1, steps over whole UTF-8 characters
+- `void clearLine()`
+- `const char* line() const`
+- `uint16_t cursor() const`
+#### evaluating
+
+- `CasioMath::Status preview()` - Parses the current line live (so draw() can show a result preview before Enter); does not touch history/Ans.
+- `CasioMath::Status enter()` - Evaluates, appends to history, commits Ans, and clears the line for the next entry. Returns the status.
+- `void clearHistory()`
+- `uint8_t historyCount() const`
+- `const char* historyInput(uint8_t i) const`
+#### display mode and settings
+
+- `void setExact(bool e)` - S<>D: show the exact form (fractions, surds, pi) when available
+- `bool exact() const`
+- `void toggleExact()`
+- `void setAngle(CasioMath::Angle a)`
+- `CasioMath::Angle angle() const`
+- `CasioMath& math()` - for setVar(), ans(), etc.
+#### rendering
+
+- `void setRegion(int16_t x, int16_t y, int16_t w, int16_t h)`
+- `void scrollBack(int16_t lines)` - look at older history; new input snaps back to the latest
+- `void draw(uint8_t color = 3)` - clears the region and redraws; call lcd.display() yourself afterwards
+
 ## CasioConsole
 `#include <CasioConsole.h>`
 
