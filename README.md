@@ -1,4 +1,4 @@
-# CasioST75256 1.2.0
+# CasioST75256 1.3.0
 
 Author: GrayKazu
 
@@ -48,6 +48,7 @@ void loop() {}
 | Text | built-in 5x7, Adafruit-GFX-format fonts (`setFont`), UTF-8 Unicode fonts (`addUFont`), `printCentered/printRight/getTextBounds/printf`, **word wrap** `printWrapped` (spaces, hyphens, CJK, never splits a letter from its marks), `setClipRect`, `dumpFrame` | same |
 | Unicode fonts | Vietnamese, Thai, Simplified and Traditional Chinese: crisp 16 px (`CasioFont_VI.h`, `_TH`, `_ZH_CN`, `_ZH_TW`), compact antialiased 15 px with 4 lines on screen (`CasioFont_VI_15.h` ...), plus `CasioFont_VI_24.h` (24 px titles), `CasioFont_VI_15B.h` (bold) and `CasioFont_NUM_36.h` (36 px digits for clocks and readouts), and **53 vector icons** you can put inside text (`CasioFont_SYM_15.h` / `_16` / `_26`, strings `SYM_WIFI` ... in `CasioSymbols.h`, list in `docs/SYMBOLS.md`) | `CasioFont_*.h` |
 | Effects | ghost trails, static, scanlines, glitch, melt, flicker, heartbeat, CRT-off, cursed text | `fx*`, `printCursed` |
+| Calculator | **CasioMath**: expression parser/evaluator with natural-display drawing (stacked fractions, root signs, exponents) and exact results (fractions, surds, multiples of pi, special angles). **CasioCalc**: the app on top (editable line, history, Ans, S<>D toggle). **WraithButtonMatrix**: an on-screen keypad for WraithUI | `CasioMath.h`, `CasioCalc.h`, `WraithButtonMatrix.h`, `docs/CALCULATOR.md` |
 | UI | **WraithUI 2**: 24 widgets (label, button, bar, slider, toggle, checkbox, list, gauge, chart, panel, textarea, input, dropdown, roller, spinbox, tabview, arc, meter, led, spinner, image, table, **keyboard**, custom), containers with column / row / wrap layout and scrolling, themes and styles, popups (dropdown, msgbox, toast), events, animations, timers, screen stack, transitions | `WraithUI.h`, `docs/WRAITHUI.md` |
 | Console | scrolling terminal window with scrollback, UTF-8 aware | `CasioConsole.h` |
 | Animation | 10 easing functions and a tween | `CasioTween.h` |
@@ -56,8 +57,8 @@ void loop() {}
 | PC tools | `tools/img2c.py` (image -> array), `tools/font2c.py` (font -> header, 1-bit or antialiased; `--scan` keeps only the characters your sketch uses, so any size / any script costs a few hundred bytes), `tools/make_symbols.py` (icons at any size), `tools/c2vtool.py` (video/GIF -> .c2v and back), `tools/font_sizes.py` (flash cost of each font header), `tools/gen_api.py` | `tools/` |
 
 API reference: `docs/API.md` (generated from the headers by `tools/gen_api.py`), WraithUI guide: `docs/WRAITHUI.md`,
-Arduino IDE highlighting: `keywords.txt`. The examples folder has 16 sketches: `Basic`, `Animation`, `IconSweep`, `Showcase`, `Dashboard`, `Haunted`, `Fonts`,
-`UnicodeDemo`, `UnicodeCompact`, `WraithDemo`, `WraithShowcase`, `WraithKeyboard`, `ConsoleDemo`, `QrDemo`, `MjpegPlayer`, `C2vPlayer`.
+Arduino IDE highlighting: `keywords.txt`. The examples folder has 17 sketches: `Basic`, `Animation`, `IconSweep`, `Showcase`, `Dashboard`, `Haunted`, `Fonts`,
+`UnicodeDemo`, `UnicodeCompact`, `WraithDemo`, `WraithShowcase`, `WraithKeyboard`, `ConsoleDemo`, `QrDemo`, `MjpegPlayer`, `C2vPlayer`, `Calculator`.
 
 ### Unicode text in three lines
 ```cpp
@@ -100,7 +101,8 @@ Flash for fonts (data only, glyph tables included; an unused header costs nothin
 - framebuffer diffing (the fake LCD RAM always equals the framebuffer after `display()`), rotation, shapes, text, 1-bit/2-bit blending, UTF-8, Thai mark stacking, word wrap, clip rectangle
 - WraithUI 2 (plus the keyboard widget and the 53 icons, each checked to draw only inside its own cell): layout positions (probed with custom widgets), scrolling that follows focus, clipping, tabs, dropdown/msgbox/toast, key repeat and long press, UTF-8 input editing, text area, table, events, animations, timers, screen stack, themes, pools; the WraithUI 1 tests still pass unchanged
 - JPEG decoder against Pillow and against ffmpeg-made MJPEG, MJPEG splitter, C2V round trip and fuzzing, QR codes against OpenCV (all 40 version x ECC combinations)
-- everything under AddressSanitizer + UBSan; sources build with `-std=gnu++11`; all 16 examples compile and run against stubs (`smoke.py`)
+- CasioMath (105 cases: arithmetic, every function, angle modes, exact results for fractions/surds/pi/special angles, all three error kinds), CasioCalc (editing, history, Ans, S<>D, region clipping) and WraithButtonMatrix (navigation, focus, drawing)
+- everything under AddressSanitizer + UBSan; sources build with `-std=gnu++11` with no warnings under `-Wall -Wextra`; all 17 examples compile and run against stubs (`smoke.py`)
 
 I have no per-feature measurements from the real unit (frame times, contrast range, SPI limits, how the 15 px fonts or a scanned
 QR code look). The init sequence is copied from sniffed frames; `0x6E` and the delays around the OTP commands (E0/E3/E1) are unverified.
