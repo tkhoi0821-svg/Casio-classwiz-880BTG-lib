@@ -8,7 +8,7 @@ class CasioMath {
   enum Angle : uint8_t { DEG, RAD, GRAD };
   enum Status : uint8_t { OK, SYNTAX_ERROR, MATH_ERROR, STACK_ERROR };
   static const uint16_t MAX_NODES = 176;
-  static const uint16_t MAX_INPUT = 150;
+  static const uint16_t CASIO_MAX_INPUT = 150;
 
   Status evaluate(const char* expr);
   Status status() const { return _st; }

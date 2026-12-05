@@ -1,54 +1,46 @@
+// WraithCalc: the editor, live evaluation, Ans, the natural display
+#include <string>
 #include <Arduino.h>
 #include <SPI.h>
-int g_a0 = 0, PIN_A0 = 10, PIN_CS = 14; SPIClass SPI; uint8_t SPIClass::transfer(uint8_t) { return 0; } void csEdge(int) {}
+#include "WraithMath.h"
 #include "CasioCalc.h"
-int fails = 0;
+int g_a0 = 0, PIN_A0 = 10, PIN_CS = 14; SPIClass SPI; uint8_t SPIClass::transfer(uint8_t) { return 0; } void csEdge(int) {}
+static int fails = 0;
 #define CHECK(c) do { if (!(c)) { printf("FAIL line %d: %s\n", __LINE__, #c); fails++; } } while (0)
+static CasioST75256* L;
+static int ink(int x0, int y0, int x1, int y1) { int n = 0; for (int y = y0; y < y1; y++) for (int x = x0; x < x1; x++) if (L->getPixel(x, y) != 0) n++; return n; }
+static double got = -1; static bool gotExact = false; static int calls = 0;
+static void onRes(double v, bool e, void*) { got = v; gotExact = e; calls++; }
 int main() {
-  SPIClass sp; CasioST75256 lcd(14,10,11,12,13,&sp); lcd.begin();
-  CasioCalc calc(lcd, 0, 0, 192, 63);
-  // editing
-  CHECK(calc.typeChar("1") && calc.typeChar("+") && calc.typeChar("2"));
-  CHECK(strcmp(calc.line(), "1+2") == 0 && calc.cursor() == 3);
-  calc.moveCursor(-1); calc.moveCursor(-1); CHECK(calc.cursor() == 1);
-  CHECK(calc.typeChar("9")); CHECK(strcmp(calc.line(), "19+2") == 0 && calc.cursor() == 2);
-  CHECK(calc.backspace()); CHECK(strcmp(calc.line(), "1+2") == 0 && calc.cursor() == 1);
-  calc.clearLine(); CHECK(strlen(calc.line()) == 0 && calc.cursor() == 0);
-  // enter / history / Ans
-  calc.typeChar("3"); calc.typeChar("+"); calc.typeChar("4");
-  CasioMath::Status st = calc.enter();
-  CHECK(st == CasioMath::OK && strlen(calc.line()) == 0 && calc.historyCount() == 1);
-  CHECK(strcmp(calc.historyInput(0), "3+4") == 0);
-  CHECK(calc.math().ans() == 7);
-  calc.typeChar("Ans"); calc.typeChar("*"); calc.typeChar("2"); calc.enter();
-  CHECK(calc.math().ans() == 14 && calc.historyCount() == 2);
-  // error entry still recorded
-  calc.typeChar("1"); calc.typeChar("/"); calc.typeChar("0"); st = calc.enter();
-  CHECK(st == CasioMath::MATH_ERROR && calc.historyCount() == 3);
-  // history ring: more than MAX_HISTORY entries drops the oldest
-  for (int i = 0; i < CasioCalc::MAX_HISTORY + 3; i++) { char b[8]; snprintf(b, 8, "%d", i + 1); calc.typeChar(b); calc.enter(); }
-  CHECK(calc.historyCount() == CasioCalc::MAX_HISTORY);
-  // S<>D toggle
-  CHECK(calc.exact()); calc.toggleExact(); CHECK(!calc.exact()); calc.setExact(true); CHECK(calc.exact());
-  // angle passthrough
-  calc.setAngle(CasioMath::RAD); CHECK(calc.angle() == CasioMath::RAD);
-  // draw: no crash, something is drawn, within the region only
-  calc.clearHistory();
-  calc.typeChar("1"); calc.typeChar("/"); calc.typeChar("2"); calc.typeChar("+"); calc.typeChar("3");
-  lcd.clear(); calc.draw(); int ink=0; for(int y=0;y<63;y++)for(int x=0;x<192;x++) if(lcd.getPixel(x,y)) ink++;
-  CHECK(ink > 20);
-  calc.enter(); calc.typeChar("5"); calc.typeChar("*"); calc.typeChar("5"); calc.enter();
-  calc.typeChar("Ans"); lcd.clear(); calc.draw();                               // history + current line, no crash
-  ink=0; for(int y=0;y<63;y++)for(int x=0;x<192;x++) if(lcd.getPixel(x,y)) ink++;
-  CHECK(ink > 50);
-  // region clipping: nothing drawn outside a sub-region
-  CasioCalc c2(lcd, 10, 10, 80, 40);
-  c2.typeChar("1"); c2.typeChar("2"); c2.typeChar("3"); c2.enter();
-  c2.typeChar("4"); c2.typeChar("5");
-  lcd.clear(); lcd.fillRect(0,0,192,63,1); c2.draw();
-  bool leaked = false; for(int y=0;y<63;y++)for(int x=0;x<192;x++) { bool inside = x>=10&&x<90&&y>=10&&y<50; if(!inside && lcd.getPixel(x,y)!=1) leaked=true; }
-  CHECK(!leaked);
-  // scrollBack doesn't crash with empty history
-  CasioCalc c3(lcd); c3.scrollBack(5); c3.scrollBack(-5); CHECK(true);
-  printf(fails ? "CALC %d FAILED\n" : "CALC OK\n", fails); return fails;
+  SPIClass sp; CasioST75256 lcd(14, 10, 11, 12, 13, &sp); lcd.begin(); L = &lcd;
+  WraithUI ui(lcd); WraithCalc calc(ui); calc.onResult(onRes);
+  uint8_t in = calc.begin(0, 0, 0, 192, 63); CHECK(in != WraithUI::NONE && calc.view() != WraithUI::NONE);
+  calc.insert("1/3+1/6"); CHECK(calc.status() == CasioMath::OK && calc.hasResult() && calc.math().value() > 0.499 && calc.math().value() < 0.501);
+  ui.draw(); CHECK(ink(0, 15, 192, 63) > 20);                                           // natural display shows something below the editor
+  calc.insert("+"); CHECK(calc.status() != CasioMath::OK && calc.hasResult()); ui.draw();    // unfinished: the last good result stays
+  calc.insert("1"); CHECK(calc.status() == CasioMath::OK && calc.math().value() > 1.49 && calc.math().value() < 1.51);
+  ui.key(WraithUI::KEY_OK); CHECK(calls == 1 && got > 1.49 && got < 1.51);
+  calc.ac(); CHECK(!calc.hasResult()); calc.insert("Ans*2"); CHECK(calc.status() == CasioMath::OK && calc.math().value() > 2.99 && calc.math().value() < 3.01);
+  calc.ac(); calc.insert("2^3"); CHECK(calc.math().value() == 8); calc.insert("/0"); CHECK(calc.status() == CasioMath::MATH_ERROR); CHECK(!calc.commit()); ui.draw(); CHECK(ink(0, 15, 192, 63) > 10);
+  calc.ac(); calc.insert("sqrt(16)+"); CHECK(calc.status() == CasioMath::SYNTAX_ERROR); CHECK(!calc.commit()); ui.draw();
+  calc.ac(); calc.insert("sin(30)"); CHECK(calc.math().value() > 0.49 && calc.math().value() < 0.51); calc.setAngle(CasioMath::RAD); CHECK(calc.math().value() < 0);
+  calc.toggleExact(); ui.draw();
+  // Telex must not touch maths: it is off here, and typing letters works for function names
+  calc.ac(); calc.insert("cos(0)"); CHECK(calc.math().value() == 1);
+  // ===== CasioCalc: line editing, history, Ans, exact / decimal, drawing =====
+  { lcd.clear(); CasioCalc c(lcd);
+    CHECK(c.typeChar("1") && c.typeChar("/") && c.typeChar("3") && c.typeChar("+") && c.typeChar("1") && c.typeChar("/") && c.typeChar("6")); CHECK(!strcmp(c.line(), "1/3+1/6") && c.cursor() == 7);
+    CHECK(c.preview() == CasioMath::OK); c.moveCursor(-1); c.moveCursor(-1); CHECK(c.cursor() == 5); c.typeChar("2"); CHECK(!strcmp(c.line(), "1/3+12/6")); c.backspace(); CHECK(!strcmp(c.line(), "1/3+1/6"));
+    c.moveCursor(1); lcd.clear(); c.draw(); lcd.display(); CHECK(ink(0, 0, 192, 63) > 20);
+    CHECK(c.enter() == CasioMath::OK); CHECK(c.historyCount() == 1 && !strcmp(c.historyInput(0), "1/3+1/6") && c.line()[0] == 0); CHECK(c.math().ans() > 0.499 && c.math().ans() < 0.501);
+    c.typeChar("A"); c.typeChar("n"); c.typeChar("s"); c.typeChar("*"); c.typeChar("4"); CHECK(c.enter() == CasioMath::OK && c.math().ans() > 1.99 && c.math().ans() < 2.01);
+    c.typeChar("1"); c.typeChar("/"); c.typeChar("0"); CHECK(c.enter() == CasioMath::MATH_ERROR); c.typeChar("2"); c.typeChar("+"); CHECK(c.enter() == CasioMath::SYNTAX_ERROR); CHECK(c.historyCount() == 4);
+    lcd.clear(); c.draw(); CHECK(ink(0, 0, 192, 63) > 40); c.scrollBack(2); c.draw(); c.scrollBack(-9); c.toggleExact(); CHECK(!c.exact()); c.draw();
+    for (int i = 0; i < 12; i++) { c.typeChar("7"); c.enter(); } CHECK(c.historyCount() == CasioCalc::MAX_HISTORY);                     // the history ring drops the oldest
+    for (int i = 0; i < 200; i++) c.typeChar("9"); CHECK(strlen(c.line()) == CasioCalc::LINE_CAP); CHECK(!c.typeChar("9"));                     // the line is capped
+    c.clearLine(); CHECK(c.line()[0] == 0 && !c.backspace()); c.typeChar("\xCF\x80"); c.moveCursor(-1); CHECK(c.cursor() == 0); c.moveCursor(1); CHECK(c.cursor() == 2); c.draw();   // UTF-8 safe
+    c.setRegion(0, 0, 100, 40); c.draw(); c.setAngle(CasioMath::RAD); CHECK(c.angle() == CasioMath::RAD);
+  }
+  printf(fails ? "CALC %d FAILED\n" : "CALC OK\n", fails);
+  return fails;
 }

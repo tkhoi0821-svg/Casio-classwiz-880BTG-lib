@@ -11,6 +11,7 @@ bool CasioCalc::typeChar(const char* s) {
   memmove(_line + _cur + n, _line + _cur, len - _cur + 1);
   memcpy(_line + _cur, s, n);
   _cur += n;
+  _hTop = 0;                                       // go moi: quay ve lich su moi nhat (dung nhu mo ta trong .h)
   return true;
 }
 bool CasioCalc::backspace() {
@@ -19,6 +20,7 @@ bool CasioCalc::backspace() {
   while (c > 0 && ((uint8_t)_line[c] & 0xC0) == 0x80) c--;
   memmove(_line + c, _line + e, strlen(_line + e) + 1);
   _cur = c;
+  _hTop = 0;
   return true;
 }
 void CasioCalc::moveCursor(int dir) {
@@ -58,22 +60,48 @@ void CasioCalc::draw(uint8_t color) {
   _lcd.fillRect(_x, _y, rw, rh, 0);
   int16_t fh = _lcd.fontHeight();
   int16_t lineH = fh + 3;                                         // room for the current input line (natural display)
-  int16_t y = _y + rh - lineH;
   _lcd.setTextColor(color);
 
   // ---- current input line: live preview as the user types ----
   CasioMath::Status pst = preview();
+  int16_t inH = lineH;                                            // chieu cao dong nhap: phai du cho phan so / can (cao hon 1 dong chu)
+  if (_line[0] && pst == CasioMath::OK) {
+    auto mb = _math.measureInput(_lcd);
+    if (mb.h + 3 > inH) inH = mb.h + 3;
+    if (inH > rh) inH = rh;
+  }
+  int16_t y = _y + rh - inH;
   if (_line[0] == 0) {
     _lcd.setCursor(_x + 1, y + (lineH - fh) / 2); _lcd.print("0");
   } else if (pst == CasioMath::OK) {
-    auto box = _math.drawInput(_lcd, _x + 1, y, color);
+    auto box = _math.drawInput(_lcd, _x + 1, (int16_t)(y + (inH - _math.measureInput(_lcd).h) / 2), color);
     char buf[48];
     CasioMath::formatDecimal(_math.value(), buf, sizeof(buf));
     int16_t bw = _lcd.textWidth(buf);
-    if (box.w + bw + 10 < rw) { _lcd.setCursor((int16_t)(_x + rw - bw - 1), (int16_t)(y + (lineH - fh) / 2)); _lcd.print(buf); }
+    if (box.w + bw + 10 < rw) { _lcd.setCursor((int16_t)(_x + rw - bw - 1), (int16_t)(y + (inH - fh) / 2)); _lcd.print(buf); }
+  } else if (pst == CasioMath::SYNTAX_ERROR) {
+    // dang go do (vd "2+", "sin(", "(3"): khong bao loi, hien nguyen van dong dang go + con tro. Bao loi chi khi bam EXE.
+    // Khong copy chuoi (tranh buffer lon tren stack): tam thoi chen '\0' vao _line roi tra lai.
+    int16_t ty = y + (lineH - fh) / 2;
+    char sv = _line[_cur]; _line[_cur] = 0;
+    const char* ls = _line;
+    while (*ls && _lcd.textWidth(ls) > rw - 8) ls += utf8len((uint8_t)*ls);          // dong dai: cuon de con tro luon thay duoc
+    int16_t cx = (int16_t)(_x + 1 + _lcd.textWidth(ls));
+    _lcd.setCursor(_x + 1, ty); _lcd.print(ls);
+    _line[_cur] = sv;
+    _lcd.drawFastVLine(cx, (int16_t)(ty - 1), (int16_t)(fh + 2), color);
+    char* rp = _line + _cur;                                                          // phan sau con tro, cat cho vua vung ve
+    size_t n = 0, rl = strlen(rp);
+    while (n < rl) {
+      size_t st = utf8len((uint8_t)rp[n]); if (n + st > rl) st = rl - n;
+      char s2 = rp[n + st]; rp[n + st] = 0; int16_t w = _lcd.textWidth(rp); rp[n + st] = s2;
+      if (cx + 2 + w > _x + rw) break;
+      n += st;
+    }
+    char s3 = rp[n]; rp[n] = 0; _lcd.setCursor((int16_t)(cx + 2), ty); _lcd.print(rp); rp[n] = s3;
   } else {
     _lcd.setCursor(_x + 1, y + (lineH - fh) / 2);
-    _lcd.print(pst == CasioMath::SYNTAX_ERROR ? "Syntax ERROR" : pst == CasioMath::MATH_ERROR ? "Math ERROR" : "Stack ERROR");
+    _lcd.print(pst == CasioMath::MATH_ERROR ? "Math ERROR" : "Stack ERROR");
   }
   _lcd.drawFastHLine(_x, (int16_t)(y - 1), rw, color);
 
@@ -81,7 +109,7 @@ void CasioCalc::draw(uint8_t color) {
   int16_t top = y - 1;
   for (int16_t i = _hn - 1 - _hTop; i >= 0 && top > _y; i--) {
     const Entry& e = _hist[(_hHead + i) % MAX_HISTORY];
-    CasioMath hm; hm.evaluate(e.in);                                // re-parse just to get the natural-display tree for this entry
+    static CasioMath hm; hm.evaluate(e.in);   // static: CasioMath ~5KB, de tren stack se tran stack cua loopTask (8KB) -> reset                                // re-parse just to get the natural-display tree for this entry
     auto ib = hm.measureInput(_lcd);
     int16_t rowH = ib.h + 2;
     int16_t ry = top - rowH;
@@ -90,9 +118,8 @@ void CasioCalc::draw(uint8_t color) {
     if (!e.err) {
       char buf[48];
       if (_exact && e.exact) {
-        hm.evaluate(e.in);                                          // rebuild the exact result tree from the same parse
-        auto rb = hm.drawResult(_lcd, (int16_t)(_x + rw - 40), ry, true, color);
-        (void)rb;
+        auto rm = hm.measureResult(_lcd, true);                     // can phai theo chieu rong that cua ket qua (truoc day co dinh 40px)
+        hm.drawResult(_lcd, (int16_t)(_x + rw - rm.w - 1), (int16_t)(ry + ib.base - rm.base), true, color);
       } else {
         strncpy(buf, e.res, sizeof(buf)); buf[sizeof(buf) - 1] = 0;
         int16_t bw = _lcd.textWidth(buf);

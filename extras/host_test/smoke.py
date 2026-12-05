@@ -13,12 +13,12 @@ PLAN = {
   'Basic': (3, '', 30), 'Animation': (40, '', 5), 'IconSweep': (2, '', 0), 'Showcase': (4, '', 200), 'Dashboard': (60, '', 200),
   'Haunted': (1, '', 0), 'UnicodeDemo': (2, '', 100), 'UnicodeCompact': (1, '', 200), 'Fonts': (1, '', 0),
   'WraithDemo': (150, 'sddeewaq', 100), 'WraithShowcase': (250, 'esdesdsdaqes', 100), 'WraithKeyboard': (200, 'eeddesqq', 50), 'ConsoleDemo': (30, 'hello console\\nxin chao the gioi\\nu\\nd\\n', 100),
+  'WraithLauncher': (120, 'eeweedwaq', 100), 'WraithCalculator': (30, '1/3+1/6=r16)+c', 40), 'WraithScripting': (80, 'dddwwae', 80),
   'QrDemo': (2, '', 500), 'MjpegPlayer': (400, '', 300), 'C2vPlayer': (400, '', 300),
-  'Calculator': (10, '7e8e9e=e', 30),
 }
 FLAGS = ['-std=gnu++11', '-O1', '-g', '-fsanitize=address,undefined', '-fno-sanitize-recover=undefined', '-Wall', '-Wno-unused-variable', '-Wno-unused-parameter',
          '-I', 'examples_stub', '-I', '.', '-I', SRC]
-LIB = [os.path.join(SRC, f) for f in ('CasioST75256.cpp', 'CasioJpeg.cpp', 'CasioMjpeg.cpp', 'CasioC2v.cpp', 'CasioConsole.cpp', 'CasioQR.cpp', 'WraithUI.cpp', 'WraithWidgets.cpp', 'CasioMath.cpp', 'CasioCalc.cpp')]
+LIB = [os.path.join(SRC, f) for f in ('CasioST75256.cpp', 'CasioJpeg.cpp', 'CasioMjpeg.cpp', 'CasioC2v.cpp', 'CasioConsole.cpp', 'CasioQR.cpp', 'WraithUI.cpp', 'WraithWidgets.cpp', 'WraithText.cpp', 'WraithExtra.cpp', 'WraithSys.cpp', 'WraithTelex.cpp', 'WraithMath.cpp', 'CasioMath.cpp', 'CasioCalc.cpp')]
 fails = 0
 for d in sorted(os.listdir(EX)):
     ino = os.path.join(EX, d, d + '.ino')

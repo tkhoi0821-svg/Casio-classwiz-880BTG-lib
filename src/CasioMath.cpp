@@ -372,14 +372,14 @@ CasioMath::Box CasioMath::mz(int n) {
   const Node& N = _n[n];
   switch (N.type) {
     case N_NUM: case N_VAR: case N_ANS: case N_TEXT: return Box{tw(_txt + N.s, N.slen), _m.fh, _m.asc};
-    case N_PI: return Box{tw("\xCF\x80", 2), _m.fh, _m.asc};
+    case N_PI: return Box{(int16_t)(_m.fh >= 14 ? 9 : 6), _m.fh, _m.asc};   // pi ve bang net (font 5x7 khong co ky tu pi)
     case N_E: return Box{tw("e", 1), _m.fh, _m.asc};
     case N_PAREN: { Box a = mz(N.a); int16_t pw = tw("(", 1); return Box{(int16_t)(a.w + 2 * pw), a.h, a.base}; }
     case N_NEG: { Box a = mz(N.a); int16_t mw = tw("-", 1) + 1; return Box{(int16_t)(a.w + mw), a.h, a.base}; }
     case N_ADD: case N_SUB: { Box a = mz(N.a), b = mz(N.b); int16_t ow = tw("+", 1) + 2;
       int16_t base = a.base > b.base ? a.base : b.base; int16_t h = base + ((a.h - a.base) > (b.h - b.base) ? (a.h - a.base) : (b.h - b.base));
       return Box{(int16_t)(a.w + ow + b.w), h, base}; }
-    case N_MUL: { Box a = mz(N.a), b = mz(N.b); int16_t ow = (N.flags & 1) ? tw("\xC3\x97", 2) + 2 : 1;
+    case N_MUL: { Box a = mz(N.a), b = mz(N.b); int16_t ow = (N.flags & 1) ? (_m.fh >= 14 ? 7 : 5) + 2 : 1;
       int16_t base = a.base > b.base ? a.base : b.base; int16_t h = base + ((a.h - a.base) > (b.h - b.base) ? (a.h - a.base) : (b.h - b.base));
       return Box{(int16_t)(a.w + ow + b.w), h, base}; }
     case N_DIV: { Box a = mz(N.a), b = mz(N.b); int16_t w = (a.w > b.w ? a.w : b.w) + 2; int16_t h = a.h + b.h + 1; int16_t base = a.h + 1; return Box{w, h, base}; }
@@ -403,7 +403,11 @@ void CasioMath::putText(const char* s, int len, int16_t x, int16_t base) { char 
   _lcd->setTextColor(_col); _lcd->setCursor(x, (int16_t)(base - _m.asc)); _lcd->print(b); }
 void CasioMath::opPlus(int16_t x, int16_t base)  { putText("+", 1, x, base); }
 void CasioMath::opMinus(int16_t x, int16_t base) { _lcd->drawFastHLine(x, (int16_t)(base - _m.axis / 2), 5, _col); }
-void CasioMath::opTimes(int16_t x, int16_t base) { putText("\xC3\x97", 2, x, base); }
+void CasioMath::opTimes(int16_t x, int16_t base) {            // dau x ve bang 2 duong cheo (font 5x7 khong co ky tu x)
+  int16_t s = _m.fh >= 14 ? 6 : 4, hh = s / 2, cy = (int16_t)(base - _m.axis / 2);
+  _lcd->drawLine(x, (int16_t)(cy - hh), (int16_t)(x + s), (int16_t)(cy + hh), _col);
+  _lcd->drawLine(x, (int16_t)(cy + hh), (int16_t)(x + s), (int16_t)(cy - hh), _col);
+}
 void CasioMath::paren(bool left, int16_t x, int16_t top, int16_t bottom) {
   int16_t h = bottom - top; int16_t r = h / 3; if (r < 1) r = 1;
   if (left) { _lcd->drawArc(x + r, top + r, r, 180, 270, _col); _lcd->drawFastVLine(x, top + r, bottom - r - top, _col); _lcd->drawArc(x + r, bottom - r, r, 90, 180, _col); }
@@ -414,7 +418,9 @@ void CasioMath::dr(int n, int16_t x, int16_t base) {
   const Node& N = _n[n];
   switch (N.type) {
     case N_NUM: case N_VAR: case N_ANS: case N_TEXT: putText(_txt + N.s, N.slen, x, base); return;
-    case N_PI: putText("\xCF\x80", 2, x, base); return;
+    case N_PI: { int16_t w = (_m.fh >= 14 ? 9 : 6) - 2, top = (int16_t)(base - _m.asc + 1), h = (int16_t)(_m.asc - 2); if (h < 3) h = 3;
+      _lcd->drawFastHLine(x, top, w, _col); _lcd->drawFastVLine((int16_t)(x + 1), top, h, _col);
+      _lcd->drawFastVLine((int16_t)(x + w - 2), top, (int16_t)(h - 1), _col); _lcd->drawFastHLine((int16_t)(x + w - 2), (int16_t)(top + h - 1), 2, _col); return; }
     case N_E: putText("e", 1, x, base); return;
     case N_PAREN: { int16_t pw = tw("(", 1); Box a = mz(N.a);
       paren(true, x, (int16_t)(base - a.base), (int16_t)(base - a.base + a.h));
@@ -426,7 +432,7 @@ void CasioMath::dr(int n, int16_t x, int16_t base) {
       if (N.type == N_ADD) opPlus(ox, base); else opMinus(ox, base);
       dr(N.b, (int16_t)(x + a.w + ow), base); return; }
     case N_MUL: { Box a = mz(N.a); dr(N.a, x, base);
-      int16_t ow = (N.flags & 1) ? tw("\xC3\x97", 2) + 2 : 1;
+      int16_t ow = (N.flags & 1) ? (_m.fh >= 14 ? 7 : 5) + 2 : 1;
       if (N.flags & 1) opTimes((int16_t)(x + a.w + 1), base);
       dr(N.b, (int16_t)(x + a.w + ow), base); return; }
     case N_DIV: { Box a = mz(N.a), b = mz(N.b); Box box = mz(n); int16_t w = box.w;

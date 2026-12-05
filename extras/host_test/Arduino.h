@@ -22,6 +22,7 @@ inline void delay(int){}
 #include "Print.h"
 #include <stdint.h>
 inline unsigned long millis() { return 0; }
+inline unsigned long micros() { return 0; }
 class Stream {
  public:
   const uint8_t* data = nullptr; size_t size = 0, pos = 0, trickle = 1 << 30;

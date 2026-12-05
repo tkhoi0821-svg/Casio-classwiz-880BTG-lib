@@ -14,7 +14,7 @@
 class CasioCalc {
  public:
   static const uint8_t MAX_HISTORY = 8;          // past input/result pairs kept for scrolling
-  static const uint16_t LINE_CAP = CasioMath::MAX_INPUT;
+  static const uint16_t LINE_CAP = CasioMath::CASIO_MAX_INPUT;
 
   explicit CasioCalc(CasioST75256& lcd, int16_t x = 0, int16_t y = 0, int16_t w = 0, int16_t h = 0)
       : _lcd(lcd), _x(x), _y(y), _w(w), _h(h) {}
