@@ -4,30 +4,30 @@ All notable changes. Versions before 1.0.0 were developed without access to the 
 features; see "Verified vs not verified" in the README.
 
 ## 1.3.0
-- **CasioMath**: a from-scratch expression parser and evaluator with Casio-style "natural display". Draws an
-  expression and its result as a textbook formula (stacked fractions, a real root sign, raised exponents) instead of
-  flat text, via `drawInput`/`drawResult`. Supports `+ - * / ^`, implicit multiplication, `%` `!` `²` `³`,
-  parentheses, the Unicode `× ÷ − √ π`, variables `A`-`F x y z M` and `Ans`, and the functions `sqrt cbrt abs sin cos
-  tan asin acos atan sinh cosh tanh ln log exp floor ceil mod gcd lcm ncr npr min max`. Produces **exact results**
-  (`isExact()`/`exactParts()`) as `p/q * sqrt(r) * pi^k` for fractions, surds, multiples of pi, and the common special
-  angles (`sin(30)` = 1/2, `cos(45)` = sqrt(2)/2 ...), falling back to a decimal (with scientific notation for very
-  large/small values) when no closed form exists. Reports `SYNTAX_ERROR` / `MATH_ERROR` / `STACK_ERROR` like a real
-  Casio, with the error position for syntax errors. No heap: a fixed pool of syntax-tree nodes.
-- **CasioCalc**: the calculator "app" on top of CasioMath — a UTF-8-aware editable input line with cursor movement,
-  an 8-entry scrolling history (`scrollBack`), `Ans`, and the S⇔D toggle (`setExact`/`toggleExact`) to flip every
-  shown result between its exact and decimal form. `draw()` lays out history + current input + a live result preview,
-  clipped to whatever screen region you give it.
-- **WraithButtonMatrix**: a key-navigable button grid built on `WraithUI::custom()` (no changes to WraithUI itself),
-  for an on-screen keypad — a calculator, a PIN pad, a game controller. Arrow-key navigation with wraparound, a click
-  callback carrying the pressed label, blank/disabled cells.
-- Example `Calculator`: a full 5x5 scientific keypad (trig, powers, roots, S⇔D, Ans) driving a `CasioCalc`. Guide:
-  `docs/CALCULATOR.md`.
-- Tests (`extras/host_test`): 105 cases for CasioMath (arithmetic, precedence, every function, angle modes,
-  variables/Ans, all four error kinds, exact results across fractions/surds/pi/special angles, decimal formatting),
-  CasioCalc (editing, history ring buffer, Ans, S⇔D, region clipping) and WraithButtonMatrix (navigation, focus
-  integration, drawing) — all passing, sources free of warnings under `-Wall -Wextra`. The `Calculator` example
-  compiles and runs under AddressSanitizer + UndefinedBehaviorSanitizer with several key sequences with no issues
-  found. Not run on hardware yet.
+- **WraithUI 3** (source compatible: the tests of WraithUI 1 and 2 pass unchanged). New widgets: **scale** (ruler with ticks, labels, pointer),
+  **calendar** (month view, marks, today), **menu** (sub menus), **iconGrid** (launcher grid with icons + labels), **canvas** (bounds-checked 2-bit surface
+  for scripts and 3D code, with raw buffer access), and a better **chart** (line / bar / area / step, grid, labels, auto range).
+- **Layout**: grid (`setGrid`, `setSpan`), flex grow (`setGrow`), content-sized containers (`w = 0` / `h = 0` on a panel or tabview), scroll position
+  indicators everywhere (`setScrollbarMode`: always / auto-hide / off).
+- **Status bar** (`statusbar`, `setStatus`, `setClock`): battery, charging, wifi, BLE, camera / mic / gps in-use pills, notification count, title. Drawn above
+  everything, so apps cannot cover it; screens, popups and slides use the area below it.
+- **Popups**: permission dialog (app name, permission list with icons, Allow / Deny / Only this time, localized), context menu (hold OK, built-in edit menu),
+  toast queue.
+- **Language**: `@key` texts, static tables and run-time files (`addLanguage`, `loadLanguage`, `setLanguage`, fallback language); **themes from text**
+  (`loadTheme`), **style classes** (`defineClass`, `setClass`), fonts by name.
+- **Vietnamese Telex** (`WraithTelex.h`, `setTelex`): works in inputs, editable text areas and the on-screen keyboard; correct tone placement (modern or classic),
+  undo by repeating the key, syllable validation. **Editing**: editable text area, caret movement by line, selection, clipboard, edit menu.
+- **Pointer / touch** (`pointerDown/Move/Up`, `pointer`): taps, drags, long press, sliders, scrolling, popups, caret placement, canvas pointer events.
+- **For scripts**: event queue (`setDeferred`, `pollEvent`, `dispatchEvents`) so a slow handler cannot stall drawing, handles that detect reused slots,
+  `create()` / `set()` / `build()` with checked properties and readable errors, `find(name)`, `setItemsText`.
+- **Hooks**: `onFeedback` for a buzzer / vibration (11 kinds, mask, throttling); `stats()` (pools, queue, frame time).
+- **Memory**: the two 3 KB slide snapshots are gone (both screens are drawn live, so animations keep running during a slide); text of removed widgets is
+  reclaimed by compaction (it used to leak); pools are configurable (`WRAITH_MAX_ANIMS`, `WRAITH_EVENT_QUEUE`, `WRAITH_CANVAS_POOL`, ...).
+- **CasioMath** (expression engine, natural display) and **CasioCalc** (calculator app: editing, live preview, history, Ans, S<>D) join the library; `MAX_INPUT` is now `CASIO_MAX_INPUT`; pi and the times sign are drawn with lines because the 5x7 font has neither.
+- **`WraithMath.h`** (`WraithCalc`): a calculator view on CasioMath (natural display, live evaluation, Ans, exact / decimal toggle).
+- Examples `WraithLauncher`, `WraithCalculator`, `WraithScripting`; new host tests `wraith4_test`, `telex_test`, `calc_test`; guide `docs/WRAITHUI.md` rewritten.
+- Fixes found by the new tests: a timer taken with `pollEvent` was never queued again; a toast shown before the first `update()` expired at once; the
+  text pool statistics counted reclaimed bytes as used.
 
 ## 1.2.0
 - **Icons in text**: 53 vector symbols (wifi, bluetooth, battery levels, charge, arrows, play/pause/stop, home, gear, check, close,
