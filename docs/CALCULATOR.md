@@ -18,7 +18,7 @@ if (m.evaluate("1/2+sqrt(8)/2") == CasioMath::OK) {
 - Like a real Casio: `1/2pi` means `1/(2pi)`, and `-2^2` is `-4` (unary minus binds looser than `^`).
 - `evaluate()` returns `OK`, `SYNTAX_ERROR` (`errorPos()` points at the offending character), `MATH_ERROR` (divide by
   zero, `sqrt` of a negative number, `asin` out of range...) or `STACK_ERROR` (expression nested too deep, or the
-  169-node pool is full — practically unreachable from a keyboard).
+  176-node pool is full — practically unreachable from a keyboard).
 - **Exact results**: `isExact()` / `exactParts(&p, &q, &r, &k)` give the value as `p/q * sqrt(r) * pi^k` whenever one
   exists — fractions, surds (`sqrt(8)` → `2√2`), multiples of pi, and the common special angles (`sin(30)` = 1/2,
   `cos(45)` = √2/2, `tan(60)` = √3...). Falls back to a plain decimal (`formatDecimal`, scientific notation beyond
@@ -57,13 +57,18 @@ mat.onPress([](uint8_t index, const char* label, void* user) { ((CasioCalc*)user
 ```
 - `moveKey(KEY_UP|DOWN|LEFT|RIGHT)` moves the selection with wraparound; `press()` fires the callback for the selected
   cell (an empty string `""` label makes a blank, unselectable cell — useful for an irregular keypad shape).
-- When created through WraithUI (`create()`), the matrix participates in normal focus/event routing like any other
-  widget; `moveKey`/`press` can also be called directly from your own key handler if the matrix is the calculator's
-  only interactive element on a dedicated screen (see `examples/Calculator`).
+- Created through WraithUI 3 (`create()`), the matrix takes part in focus and key routing: while it has the focus the arrow keys move
+  its selection (with wraparound), OK presses and a tap on a key presses it (`WraithUI::setKeyCapture`); BACK leaves it. It installs the
+  widget's event callback, so take results with `onPress`, not `ui.on`. `moveKey`/`press`/`draw` can also be called directly from your own key
+  handler when the matrix is the only interactive element on a dedicated screen (see `examples/Calculator`, which draws everything itself).
+
+## WraithCalc — the same calculator as a WraithUI view
+`WraithMath.h` (`WraithCalc`) puts an expression editor and the natural display inside a WraithUI screen (live result, Ans, S<>D); see
+`docs/WRAITHUI.md` and `examples/WraithCalculator`. `CasioMath::CASIO_MAX_INPUT` (150) is the longest expression.
 
 ## Putting it together
 `examples/Calculator` shows a full 5x5 scientific keypad (trig, powers, roots, S⇔D, Ans) driving a `CasioCalc` on the
 top 44 pixels of the screen, laid out as history + input + live preview + keypad. Not run on hardware yet — verified
-on a host PC: 198 unit tests across the parser, exact-value math, special angles, error handling, the calculator app's
+on a host PC: several hundred unit checks across the parser, exact-value math, special angles, error handling, the calculator app's
 editing/history/Ans, and the button matrix's navigation, plus the example itself compiled and run under
 AddressSanitizer + UndefinedBehaviorSanitizer with several key sequences (`extras/host_test/smoke.py`).

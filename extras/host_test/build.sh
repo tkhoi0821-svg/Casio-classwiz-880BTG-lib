@@ -20,10 +20,13 @@ $CXX -o wraith2_test wraith2_test.cpp $WRAITH $ALL || exit 1
 $CXX -o wraith3_test wraith3_test.cpp $WRAITH $ALL || exit 1
 $CXX -o wraith4_test wraith4_test.cpp $WRAITH $ALL || exit 1
 $CXX -o telex_test telex_test.cpp $S/WraithTelex.cpp || exit 1
-$CXX -o calc_test calc_test.cpp $S/WraithMath.cpp $S/CasioMath.cpp $S/CasioCalc.cpp $WRAITH $ALL || exit 1
+$CXX -o wcalc_test wcalc_test.cpp $S/WraithMath.cpp $S/CasioMath.cpp $S/CasioCalc.cpp $WRAITH $ALL || exit 1
+$CXX -o math_test math_test.cpp $S/CasioMath.cpp $ALL || exit 1
+$CXX -o calc_test calc_test.cpp $S/CasioCalc.cpp $S/CasioMath.cpp $ALL || exit 1
+$CXX -o buttonmatrix_test buttonmatrix_test.cpp $WRAITH $ALL || exit 1
 $CXX -o font15_test font15_test.cpp $ALL || exit 1
 $CXX -o qr_test qr_test.cpp $S/CasioQR.cpp $ALL || exit 1
 $CXX -o qrdump qrdump.cpp $S/CasioQR.cpp $ALL || exit 1
 $CXX -o qrwifi qrwifi.cpp $S/CasioQR.cpp $ALL || exit 1
-./core_test && ./unicode_test | tail -1 && ./wraith_test && ./wraith2_test && ./wraith3_test && ./wraith4_test && ./telex_test && ./calc_test && ./extra_test && ./font15_test && ./qr_test || exit 1
+./core_test && ./unicode_test | tail -1 && ./wraith_test && ./wraith2_test && ./wraith3_test && ./wraith4_test && ./telex_test && ./math_test && ./calc_test && ./wcalc_test && ./buttonmatrix_test && ./extra_test && ./font15_test && ./qr_test || exit 1
 python3 run_tests.py && python3 run_tests2.py && python3 run_tests3.py && python3 run_tests4.py && python3 smoke.py

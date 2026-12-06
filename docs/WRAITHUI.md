@@ -145,7 +145,7 @@ Feed keys with `ui.key(WraithUI::KEY_UP|DOWN|LEFT|RIGHT|OK|BACK)`, or `keyDown/k
 a context menu if the widget has one) and key repeat (arrow held 400 ms repeats every 90 ms on sliders, spinboxes, lists...). Up/down moves
 the focus (lists, rollers, tables, menus, grids and text areas scroll first); left/right changes sliders, spinboxes, arcs, toggles, tabs, scales
 and moves the cursor in an input. OK activates. BACK closes a popup, ends a selection, goes up a menu level, otherwise pops the screen stack
-(`push/pop`), otherwise returns to the previous screen. A focused interactive `canvas` receives every key except BACK as `EV_KEY` / `EV_KEY_UP`.
+(`push/pop`), otherwise returns to the previous screen. A focused interactive `canvas` receives every key except BACK as `EV_KEY` / `EV_KEY_UP`; `ui.setKeyCapture(id, true)` gives any other widget (a `custom` keypad such as `WraithButtonMatrix`) the same.
 
 ### Pointer / touch
 ```cpp
@@ -238,7 +238,7 @@ Every call clips to the canvas and ignores bad ids, so scripts cannot write outs
 WraithCalc calc(ui);  calc.begin(0, 0, 0, 192, 63);      // editor + natural display (CasioMath): fractions, roots, powers, exact results
 calc.insert("1/3+1/6");                                  // evaluated while you type: shows 1/2 and 0.5; OK stores Ans; calc.toggleExact()
 ```
-`WraithCalc` is the WraithUI view (editor + display, one result). For a full calculator app with history use `CasioCalc` (`CasioCalc.h`: `typeChar`, `enter`, `draw`) and feed it keys yourself. Example: `examples/WraithCalculator`.
+`WraithButtonMatrix` (`WraithButtonMatrix.h`) is a keypad widget for it (keys, taps; see `docs/CALCULATOR.md`). `WraithCalc` is the WraithUI view (editor + display, one result). For a full calculator app with history use `CasioCalc` (`CasioCalc.h`: `typeChar`, `enter`, `draw`) and feed it keys yourself. Example: `examples/WraithCalculator`.
 
 ## Animation and timers
 ```cpp

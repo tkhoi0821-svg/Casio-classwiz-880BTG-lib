@@ -231,6 +231,7 @@ Generated from the headers in `src/` by `tools/gen_api.py` (do not edit by hand)
 - `void setStyle(uint8_t id, const Style* s)` - s must outlive the widget (nullptr = theme / class)
 - `void setClass(uint8_t id, const char* cls)` - a class made with defineClass(); applied under the widget's own Style
 - `void setFont(uint8_t id, const UFont* f)`
+- `void setKeyCapture(uint8_t id, bool on)` - A focused widget with key capture gets every key except BACK as EV_KEY / EV_KEY_UP (value = Key) instead of moving the focus or being activated: a keypad, a game board, your own editor. A focused interactive canvas always has it. BACK still leaves.
 - `void setName(uint8_t id, const char* name)` - copied (up to 15 characters); find() looks widgets up by it
 - `uint8_t find(const char* name) const` - NONE when there is no widget with that name
 - `void focus(uint8_t id)`
@@ -380,6 +381,25 @@ Generated from the headers in `src/` by `tools/gen_api.py` (do not edit by hand)
 - `void draw()` - render the current screen into the framebuffer only
 - `Stats stats() const` - pool usage, queue, frame counter, time of the last draw (microseconds)
 - `static const int16_t STATUS_H = 9` - height of the status bar
+
+## WraithButtonMatrix (keypad widget)
+`#include <WraithButtonMatrix.h>`
+
+> WraithButtonMatrix v0.1 - a custom-drawn, key-navigable button grid for WraithUI (e.g. a calculator keypad). Built on top of WraithUI::custom().   Author: GrayKazu static const char* LABELS[] = {"7","8","9","/", "4","5","6","*", "1","2","3","-", "0",".","=","+"}; WraithButtonMatrix mat(ui, lcd, LABELS, 4, 4); mat.create(screen, x, y, w, h); mat.onPress([](uint8_t index, const char* label, void* user) { ... }, &user); With WraithUI 3 create() makes the matrix capture the keys while it has the focus (WraithUI::setKeyCapture): the arrows move over the keys (with wraparound), OK presses, BACK leaves the keypad; a tap on a key (pointer / touch) presses it. create() installs the widget's event callback, so use onPress() for the result instead of ui.on(). Without WraithUI you can still drive it yourself with moveKey() / press() / draw().
+
+### `class WraithButtonMatrix`
+
+- `typedef void (*PressCb)(uint8_t index, const char* label, void* user)`
+- `WraithButtonMatrix(WraithUI& ui, CasioST75256& lcd, const char* const* labels, uint8_t cols, uint8_t rows)` - labels: cols*rows strings, row-major. A label starting with '\0'+something is not supported; use "" for a blank/disabled cell.
+- `uint8_t create(uint8_t screen, int16_t x, int16_t y, int16_t w, int16_t h)`
+- `uint8_t id() const`
+- `void onPress(PressCb cb, void* user = nullptr)`
+- `int16_t selected() const`
+- `void setSelected(int16_t idx)`
+- `void setColor(uint8_t fg, uint8_t bg, uint8_t border)`
+- `bool moveKey(WraithUI::Key k)` - WraithUI reports clicks via the normal event path (ui.on(id, ...)); this fires when that click lands on a non-empty cell. It is also safe to drive the matrix yourself: call moveKey()/press() from your own key handler if you are not routing through WraithUI's focus system (e.g. a dedicated calculator screen with no other focusable widgets).
+- `void press()`
+- `void draw(int16_t x, int16_t y, int16_t w, int16_t h, bool focused)` - blank cell: no button drawn
 
 ## WraithTelex (Vietnamese Telex engine)
 `#include <WraithTelex.h>`
