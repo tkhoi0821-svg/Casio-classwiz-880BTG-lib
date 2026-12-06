@@ -1,12 +1,15 @@
 // WraithButtonMatrix v0.1 - a custom-drawn, key-navigable button grid for WraithUI (e.g. a calculator keypad).
-// Built on top of WraithUI::custom(), so it needs no changes to WraithUI itself.   Author: GrayKazu
+// Built on top of WraithUI::custom().   Author: GrayKazu
 //
 //   static const char* LABELS[] = {"7","8","9","/", "4","5","6","*", "1","2","3","-", "0",".","=","+"};
 //   WraithButtonMatrix mat(ui, lcd, LABELS, 4, 4);
-//   uint8_t id = mat.create(screen, x, y, w, h);
-//   ui.on(id, [](uint8_t, uint8_t ev, int16_t v, void* user) {
-//     if (ev == WraithUI::EV_CLICK) ((WraithButtonMatrix*)user)->onPress(v);   // v = button index into the labels array
-//   }, &mat);
+//   mat.create(screen, x, y, w, h);
+//   mat.onPress([](uint8_t index, const char* label, void* user) { ... }, &user);
+//
+// With WraithUI 3 create() makes the matrix capture the keys while it has the focus (WraithUI::setKeyCapture): the arrows move
+// over the keys (with wraparound), OK presses, BACK leaves the keypad; a tap on a key (pointer / touch) presses it. create()
+// installs the widget's event callback, so use onPress() for the result instead of ui.on(). Without WraithUI you can still
+// drive it yourself with moveKey() / press() / draw().
 #pragma once
 #include "WraithUI.h"
 
@@ -20,6 +23,7 @@ class WraithButtonMatrix {
 
   uint8_t create(uint8_t screen, int16_t x, int16_t y, int16_t w, int16_t h) {
     _id = _ui.custom(screen, x, y, w, h, &WraithButtonMatrix::drawThunk, this, true);
+    if (_id != WraithUI::NONE) { _ui.setKeyCapture(_id, true); _ui.on(_id, &WraithButtonMatrix::eventThunk, this); }
     return _id;
   }
   uint8_t id() const { return _id; }
@@ -48,6 +52,7 @@ class WraithButtonMatrix {
   }
 
   void draw(int16_t x, int16_t y, int16_t w, int16_t h, bool focused) {
+    _w = w; _h = h;
     int16_t cw = w / _cols, ch = h / _rows;
     _lcd.setTextSize(1);
     for (uint8_t r = 0; r < _rows; r++)
@@ -66,9 +71,20 @@ class WraithButtonMatrix {
 
  private:
   static void drawThunk(WraithUI& ui, CasioST75256& lcd, uint8_t, int16_t x, int16_t y, int16_t w, int16_t h, bool focused, void* user) {
-    (void)ui; ((WraithButtonMatrix*)user)->draw(x, y, w, h, focused);
+    (void)ui; (void)lcd; ((WraithButtonMatrix*)user)->draw(x, y, w, h, focused);
   }
-  WraithUI& _ui; CasioST75256& _lcd; const char* const* _labels; uint8_t _cols, _rows;
+  // keys and taps arrive here through WraithUI (EV_KEY: value = Key; EV_CLICK from a tap: value = x | (y << 8) inside the widget)
+  static void eventThunk(uint8_t, uint8_t ev, int16_t v, void* user) { ((WraithButtonMatrix*)user)->onEvent(ev, v); }
+  void onEvent(uint8_t ev, int16_t v) {
+    if (ev == WraithUI::EV_KEY) { if (v == WraithUI::KEY_OK) press(); else moveKey((WraithUI::Key)v); }
+    else if (ev == WraithUI::EV_CLICK && _w > 0 && _h > 0) {
+      int px = (uint16_t)v & 0xFF, py = ((uint16_t)v >> 8) & 0xFF, c = px / (_w / _cols), r = py / (_h / _rows);
+      if (c >= _cols) c = _cols - 1;
+      if (r >= _rows) r = _rows - 1;
+      _sel = r * _cols + c; press();
+    }
+  }
+  WraithUI& _ui; CasioST75256& _lcd; const char* const* _labels; uint8_t _cols, _rows; int16_t _w = 0, _h = 0;
   uint8_t _id = WraithUI::NONE; int16_t _sel = 0; uint8_t _fg = 3, _bg = 0, _border = 1;
   PressCb _cb = nullptr; void* _user = nullptr;
 };

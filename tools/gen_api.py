@@ -3,7 +3,7 @@
    python tools/gen_api.py            (run from the library root)"""
 import os, re, sys
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
-HEADERS = [('CasioST75256.h', 'CasioST75256 (core driver)'), ('WraithUI.h', 'WraithUI (widget toolkit)'), ('WraithTelex.h', 'WraithTelex (Vietnamese Telex engine)'), ('WraithMath.h', 'WraithCalc (calculator view)'), ('CasioMath.h', 'CasioMath (expression engine, natural display)'), ('CasioCalc.h', 'CasioCalc (calculator app: editing, history, Ans)'), ('CasioConsole.h', 'CasioConsole'),
+HEADERS = [('CasioST75256.h', 'CasioST75256 (core driver)'), ('WraithUI.h', 'WraithUI (widget toolkit)'), ('WraithButtonMatrix.h', 'WraithButtonMatrix (keypad widget)'), ('WraithTelex.h', 'WraithTelex (Vietnamese Telex engine)'), ('WraithMath.h', 'WraithCalc (calculator view)'), ('CasioMath.h', 'CasioMath (expression engine, natural display)'), ('CasioCalc.h', 'CasioCalc (calculator app: editing, history, Ans)'), ('CasioConsole.h', 'CasioConsole'),
            ('CasioQR.h', 'CasioQR'), ('CasioJpeg.h', 'CasioJpeg'), ('CasioMjpeg.h', 'CasioMjpegReader / CasioMjpegPlayer'),
            ('CasioC2v.h', 'CasioC2vPlayer'), ('CasioTween.h', 'CasioTween / CasioEase'), ('CasioUFont.h', 'UFont / UGlyph (Unicode font format)'),
            ('gfxfont.h', 'GFXfont (Adafruit GFX font format)')]

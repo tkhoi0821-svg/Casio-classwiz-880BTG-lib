@@ -411,7 +411,10 @@ void CasioST75256::fillTriangle(int16_t x0, int16_t y0, int16_t x1, int16_t y1, 
   int32_t sa = 0, sb = 0;
   int16_t last = (y1 == y2) ? y1 : y1 - 1;
   int16_t y;
+  // dy01/dy02 can be 0 when two vertices share a row without the whole triangle being flat (caught above by y0==y2);
+  // skip a degenerate half instead of dividing by zero, which would hang or trap on some MCUs.
   for (y = y0; y <= last; y++) {
+    if (dy01 == 0 || dy02 == 0) continue;
     int16_t a = x0 + sa / dy01;
     int16_t b = x0 + sb / dy02;
     sa += dx01; sb += dx02;
@@ -421,6 +424,7 @@ void CasioST75256::fillTriangle(int16_t x0, int16_t y0, int16_t x1, int16_t y1, 
   sa = dx12 * (y - y1);
   sb = dx02 * (y - y0);
   for (; y <= y2; y++) {
+    if (dy12 == 0 || dy02 == 0) continue;
     int16_t a = x1 + sa / dy12;
     int16_t b = x0 + sb / dy02;
     sa += dx12; sb += dx02;

@@ -191,6 +191,9 @@ class WraithUI {
   void    setStyle(uint8_t id, const Style* s);                            // s must outlive the widget (nullptr = theme / class)
   void    setClass(uint8_t id, const char* cls);                           // a class made with defineClass(); applied under the widget's own Style
   void    setFont(uint8_t id, const UFont* f)  { if (id < WRAITH_MAX_WIDGETS) { _w[id].font = f; _w[id].flags |= F_FONTSET; _dirty = _layoutDirty = true; } }
+  // A focused widget with key capture gets every key except BACK as EV_KEY / EV_KEY_UP (value = Key) instead of moving the focus or
+  // being activated: a keypad, a game board, your own editor. A focused interactive canvas always has it. BACK still leaves.
+  void    setKeyCapture(uint8_t id, bool on) { if (alive(id)) { if (on) _w[id].f2 |= F2_KEYS; else _w[id].f2 &= ~F2_KEYS; } }
   void    setName(uint8_t id, const char* name);                           // copied (up to 15 characters); find() looks widgets up by it
   uint8_t find(const char* name) const;                                    // NONE when there is no widget with that name
   void    focus(uint8_t id);
@@ -378,7 +381,7 @@ class WraithUI {
                         T_INPUT, T_DROPDOWN, T_ROLLER, T_SPINBOX, T_TABVIEW, T_ARC, T_METER, T_LED, T_SPINNER, T_IMAGE, T_TABLE, T_CUSTOM, T_KEYBOARD,
                         T_SCALE, T_CALENDAR, T_MENU, T_ICONGRID, T_CANVAS };
   enum : uint8_t { F_VISIBLE = 1, F_ENABLED = 2, F_FONTSET = 4, F_SCROLL = 8, F_VERT = 16, F_FOLLOW = 32, F_INTERACT = 64, F_HEADER = 128 };
-  enum : uint8_t { F2_KEY = 1, F2_TELEX_ON = 2, F2_TELEX_OFF = 4, F2_EDIT = 8, F2_CONTEXT = 16, F2_LABELS = 32 };
+  enum : uint8_t { F2_KEY = 1, F2_TELEX_ON = 2, F2_TELEX_OFF = 4, F2_EDIT = 8, F2_CONTEXT = 16, F2_LABELS = 32, F2_KEYS = 64 };
   struct W {
     uint8_t type = T_FREE, screen = 0, parent = NONE, tab = NONE, flags = 0, align = 0, longMode = 0, layout = 0;
     uint8_t gap = 0, pad = 0, n = 0, top = 0, cols = 0, autosz = 0;      // autosz: bit0 = width automatic, bit1 = height automatic
@@ -440,6 +443,7 @@ class WraithUI {
   bool    isContainer(const W& w) const { return w.type == T_PANEL || w.type == T_TABVIEW; }
   bool    shown(uint8_t id) const;                              // visible, on the current screen, ancestors visible, tab active
   bool    focusable(uint8_t id) const;
+  bool    capturesKeys(uint8_t id) const { return alive(id) && ((_w[id].f2 & F2_KEYS) || (_w[id].type == T_CANVAS && (_w[id].flags & F_INTERACT))); }
   void    ensureFocus();
   void    moveFocus(int dir);
   void    setFocus(uint8_t id, bool announce = true);

@@ -3,7 +3,7 @@
 All notable changes. Versions before 1.0.0 were developed without access to the real panel for most of the new
 features; see "Verified vs not verified" in the README.
 
-## 1.3.0
+## 1.4.0
 - **WraithUI 3** (source compatible: the tests of WraithUI 1 and 2 pass unchanged). New widgets: **scale** (ruler with ticks, labels, pointer),
   **calendar** (month view, marks, today), **menu** (sub menus), **iconGrid** (launcher grid with icons + labels), **canvas** (bounds-checked 2-bit surface
   for scripts and 3D code, with raw buffer access), and a better **chart** (line / bar / area / step, grid, labels, auto range).
@@ -28,6 +28,47 @@ features; see "Verified vs not verified" in the README.
 - Examples `WraithLauncher`, `WraithCalculator`, `WraithScripting`; new host tests `wraith4_test`, `telex_test`, `calc_test`; guide `docs/WRAITHUI.md` rewritten.
 - Fixes found by the new tests: a timer taken with `pollEvent` was never queued again; a toast shown before the first `update()` expired at once; the
   text pool statistics counted reclaimed bytes as used.
+- Merged with the 1.3.1 line (CasioMath, CasioCalc, WraithButtonMatrix, the `Calculator` example and `docs/CALCULATOR.md`, the `fillTriangle` fix; entries below). New: `WraithUI::setKeyCapture` (a focused widget receives every key except BACK as `EV_KEY`; canvases always did) and `WraithButtonMatrix::create` uses it, so on WraithUI the matrix now really moves its selection and presses keys by arrows / OK / tap (before, `custom()` moved the focus away and never called `onPress`).
+
+## 1.3.1
+- **Fixed: CasioMath could fail to display anything** when no Unicode font was loaded with `addUFont()` (exactly the
+  situation in `examples/Calculator`, which never called it). `CasioMath` printed `pi` and the multiplication sign as
+  raw UTF-8 bytes through `lcd.print()`; without a Unicode font those bytes were each decoded as one unmapped
+  character by the built-in 5x7 font, producing garbage or nothing at all. `pi` and the multiplication sign are now drawn with strokes (no glyph needed), so they work with any font
+  configuration, no `addUFont()` required (merged in 1.4.0 with the newer CasioMath: `MAX_INPUT` is `CASIO_MAX_INPUT`).
+- **`CasioST75256::fillTriangle()`**: the two scanline loops now skip a degenerate half instead of dividing. Checked while merging: this
+  guard is purely defensive. Reading the code and running every triangle with coordinates 0..7 plus 200 000 random ones through the
+  1.2.0 version under UBSan found no division by zero (the loops cannot run when `dy01` / `dy12` is 0), so it cannot be the cause of a
+  reset loop; a stack overflow from a ~5 KB `CasioMath` local (fixed in `CasioCalc::draw`, which now keeps one in static storage) fits those
+  symptoms much better.
+- No API changes; existing sketches are unaffected except that `CasioMath` output using `pi` or multiplication will
+  look slightly different (a drawn pi / an X mark instead of the Unicode glyphs).
+
+## 1.3.0
+- **CasioMath**: a from-scratch expression parser and evaluator with Casio-style "natural display". Draws an
+  expression and its result as a textbook formula (stacked fractions, a real root sign, raised exponents) instead of
+  flat text, via `drawInput`/`drawResult`. Supports `+ - * / ^`, implicit multiplication, `%` `!` `²` `³`,
+  parentheses, the Unicode `× ÷ − √ π`, variables `A`-`F x y z M` and `Ans`, and the functions `sqrt cbrt abs sin cos
+  tan asin acos atan sinh cosh tanh ln log exp floor ceil mod gcd lcm ncr npr min max`. Produces **exact results**
+  (`isExact()`/`exactParts()`) as `p/q * sqrt(r) * pi^k` for fractions, surds, multiples of pi, and the common special
+  angles (`sin(30)` = 1/2, `cos(45)` = sqrt(2)/2 ...), falling back to a decimal (with scientific notation for very
+  large/small values) when no closed form exists. Reports `SYNTAX_ERROR` / `MATH_ERROR` / `STACK_ERROR` like a real
+  Casio, with the error position for syntax errors. No heap: a fixed pool of syntax-tree nodes.
+- **CasioCalc**: the calculator "app" on top of CasioMath — a UTF-8-aware editable input line with cursor movement,
+  an 8-entry scrolling history (`scrollBack`), `Ans`, and the S⇔D toggle (`setExact`/`toggleExact`) to flip every
+  shown result between its exact and decimal form. `draw()` lays out history + current input + a live result preview,
+  clipped to whatever screen region you give it.
+- **WraithButtonMatrix**: a key-navigable button grid built on `WraithUI::custom()` (no changes to WraithUI itself),
+  for an on-screen keypad — a calculator, a PIN pad, a game controller. Arrow-key navigation with wraparound, a click
+  callback carrying the pressed label, blank/disabled cells.
+- Example `Calculator`: a full 5x5 scientific keypad (trig, powers, roots, S⇔D, Ans) driving a `CasioCalc`. Guide:
+  `docs/CALCULATOR.md`.
+- Tests (`extras/host_test`): 105 cases for CasioMath (arithmetic, precedence, every function, angle modes,
+  variables/Ans, all four error kinds, exact results across fractions/surds/pi/special angles, decimal formatting),
+  CasioCalc (editing, history ring buffer, Ans, S⇔D, region clipping) and WraithButtonMatrix (navigation, focus
+  integration, drawing) — all passing, sources free of warnings under `-Wall -Wextra`. The `Calculator` example
+  compiles and runs under AddressSanitizer + UndefinedBehaviorSanitizer with several key sequences with no issues
+  found. Not run on hardware yet.
 
 ## 1.2.0
 - **Icons in text**: 53 vector symbols (wifi, bluetooth, battery levels, charge, arrows, play/pause/stop, home, gear, check, close,

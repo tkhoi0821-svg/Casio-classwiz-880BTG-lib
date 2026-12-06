@@ -977,7 +977,7 @@ void WraithUI::keyDown(Key k) {
   if (_ctx.active) { ctxKey(k); return; }
   if (_ddOpen != NONE) { ddKey(k); return; }
   if (k == KEY_BACK) { doBack(); return; }
-  if (_focus != NONE && alive(_focus) && _w[_focus].type == T_CANVAS && (_w[_focus].flags & F_INTERACT)) {   // a game owns the keys while its canvas has the focus
+  if (_focus != NONE && capturesKeys(_focus)) {                                   // a game / keypad owns the keys while it has the focus
     fire(_focus, EV_KEY, (int16_t)k); return;
   }
   if (k == KEY_OK) { _pressed = _focus; _okSince = _now; _longFired = false; return; }
@@ -985,7 +985,7 @@ void WraithUI::keyDown(Key k) {
   handleKey(k);
 }
 void WraithUI::keyUp(Key k) {
-  if (_focus != NONE && alive(_focus) && _w[_focus].type == T_CANVAS && (_w[_focus].flags & F_INTERACT) && k != KEY_BACK && !_mb.active && !_perm.active && !_ctx.active) {
+  if (_focus != NONE && capturesKeys(_focus) && k != KEY_BACK && !_mb.active && !_perm.active && !_ctx.active && _ddOpen == NONE) {
     fire(_focus, EV_KEY_UP, (int16_t)k); return;
   }
   if (k == KEY_OK) {
