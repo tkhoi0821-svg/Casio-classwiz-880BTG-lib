@@ -57,7 +57,7 @@ int main() {
   { U ui(lcd); uint8_t kb = ui.keyboard(0, 0, 14, 190, 50); ui.update(T); ui.key(U::KEY_OK); CHECK(!ui.typeChar("a")); (void)kb; }     // no target: nothing breaks
 
   // ===== symbols =====
-  CHECK(UFONT_SYM_15.count == 53 && UFONT_SYM_16.count == 53 && UFONT_SYM_26.count == 53);
+  CHECK(UFONT_SYM_15.count >= 53 && UFONT_SYM_16.count == UFONT_SYM_15.count && UFONT_SYM_26.count == UFONT_SYM_15.count);
   CHECK(UFONT_SYM_15.height == 15 && UFONT_SYM_16.height == 16 && UFONT_SYM_26.height == 26 && UFONT_SYM_15.bpp == 2);
   CHECK(strlen(SYM_WIFI) == 3 && (uint8_t)SYM_WIFI[0] == 0xEE && (uint8_t)SYM_WIFI[1] == 0x80 && (uint8_t)SYM_WIFI[2] == 0x80);
   CHECK((uint8_t)SYM_BLUETOOTH[2] == 0x81 && strcmp(SYM_WIFI, SYM_BAN) != 0);

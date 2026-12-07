@@ -51,7 +51,7 @@ int main() {
   CHECK(!strcmp(CASIO_PROFILE_NAME, "lite")); CHECK(WRAITH_MAX_WIDGETS == 40); CHECK(CASIO_DEFAULT_SPI_HZ == 1000000);
   CHECK(CASIO_DEFAULT_BLOCK == 0); CHECK(CasioST75256::MAX_ICONS == 32); CHECK(CASIO_JPEG_MAX_DIM == 1024);
 #endif
-  CHECK(!strcmp(CASIO_ST75256_VERSION, "1.6.0"));
+  CHECK(CASIO_ST75256_VERSION_MAJOR == 1 && CASIO_ST75256_VERSION_MINOR >= 6);   // these features arrived in 1.6.0
 
   SPIClass sp; CasioST75256 lcd(14, 10, 11, 12, 13, &sp); lcd.begin();
   CHECK(panelEquals(lcd.frameBuffer()));
@@ -178,6 +178,25 @@ int main() {
     CHECK(ring > 100 && ring < 400);
     lcd.fillCircleAA(-10, -10, 5); lcd.drawCircleAA(300, 30, 40); lcd.fillCircleAA(50, 30, 0); lcd.fillCircleAA(50, 30, -3);   // edge cases
     lcd.setRotation(1); lcd.clear(); lcd.drawLineAA(5, 5, 50, 150); lcd.fillCircleAA(30, 100, 8); CHECK(lcd.getPixel(30, 100) == 3); lcd.setRotation(0);
+  }
+
+  // ---- anti-aliased ring sector ----
+  {
+    auto area = [&]() { double t = 0; for (int y = 0; y < 63; y++) for (int x = 0; x < 192; x++) t += lcd.getPixel(x, y) / 3.0; return t; };
+    lcd.setRotation(0);
+    lcd.clear(); lcd.fillArcAA(50, 30, 6, 12, 0, 360); double full = area(); CHECK(fabs(full - 3.14159 * (144 - 36)) < 14);
+    lcd.clear(); lcd.fillArcAA(50, 30, 6, 12, 180, 360); double half = area(); CHECK(fabs(half - full / 2) < 10);
+    lcd.clear(); lcd.fillArcAA(50, 30, 6, 12, 135, 405); double arc270 = area(); CHECK(fabs(arc270 - full * 0.75) < 12);
+    lcd.clear(); lcd.fillArcAA(50, 30, 6, 12, 225, 495); double rot = area(); CHECK(fabs(rot - arc270) < 6);          // same sweep, turned by 90 degrees
+    lcd.clear(); lcd.fillArcAA(50, 30, 6, 12, 0, 90); double q = area(); CHECK(fabs(q - full / 4) < 8);
+    lcd.clear(); lcd.fillArcAA(50, 30, 0, 8, 0, 360); CHECK(fabs(area() - 3.14159 * 64) < 12 && lcd.getPixel(50, 30) == 3);
+    // direction: 270 deg is up, 90 is down, 0 is right
+    lcd.clear(); lcd.fillArcAA(50, 30, 6, 12, 250, 290); CHECK(lcd.getPixel(50, 20) == 3 && lcd.getPixel(50, 40) == 0 && lcd.getPixel(60, 30) == 0 && lcd.getPixel(40, 30) == 0);
+    lcd.clear(); lcd.fillArcAA(50, 30, 6, 12, -20, 20); CHECK(lcd.getPixel(60, 30) == 3 && lcd.getPixel(50, 20) == 0);
+    // same shape as fillArc, with softened edges only
+    lcd.clear(); lcd.fillArc(50, 30, 6, 12, 135, 405); double hard = area(); CHECK(fabs(hard - arc270) < 12);
+    int gray = 0; lcd.clear(); lcd.fillArcAA(50, 30, 6, 12, 135, 405); for (int y = 0; y < 63; y++) for (int x = 0; x < 192; x++) { int v = lcd.getPixel(x, y); gray += v == 1 || v == 2; } CHECK(gray > 20);
+    lcd.fillArcAA(-5, -5, 3, 9, 0, 90); lcd.fillArcAA(50, 30, 5, 2, 0, 90); lcd.fillArcAA(50, 30, 0, 0, 0, 90); lcd.fillArcAA(50, 30, 3, 9, 90, 90); lcd.fillArcAA(50, 30, 3, 9, 400, 100);   // edge cases
   }
 
   // ---- smooth text ----

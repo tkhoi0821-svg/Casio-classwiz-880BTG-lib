@@ -265,3 +265,24 @@ ui.custom(0, 10, 10, 60, 30, draw, nullptr, /*focusable*/ true);
 - Layout is computed when something changes; a content-sized container measures its children, it does not shrink below a child that has a fixed size.
 - A `menu` has 4 levels, 2 menus exist at once (`WRAITH_MAX_MENUS`); a `permissionDialog` shows up to 6 permissions.
 - Selection and context menus work on inputs and editable text areas; a `canvas` has no text drawing; i18n lookups are linear (fine for tens of keys).
+
+## WraithUI 4 (1.7.0)
+
+### Virtual list
+`vlist()` is `list()` for long lists: up to 32767 rows and nothing stored per row. The callback gives the text of a row at draw time:
+```cpp
+const char* rowText(uint16_t i, void* user, char* buf, uint8_t cap) { snprintf(buf, cap, "%s  Muc %u", SYM_WIFI, i + 1); return buf; }
+ui.addFallbackFont(&UFONT_SYM_15);                       // row text may carry SYM_ icons
+uint8_t l = ui.vlist(0, 2, 2, 116, 59, 3000, rowText);   // screen, x, y, w, h, count, callback [, user]
+ui.setCount(l, 2500);  ui.refresh(l);  ui.scrollToRow(l, 1200, true);
+```
+Only the rows on screen are requested. Keys, touch, drag, `value()` (the selected row), `setValue()` and `EV_CLICK` (value = row) work as in `list()`;
+holding UP / DOWN for more than a second scrolls 4 rows per repeat, after 2.4 s 14 rows. A returned pointer must stay valid until the next callback call
+(a table entry, a flash string, or the `buf` you were given). `setItems()` is ignored on a virtual list. The number of virtual lists is `WRAITH_MAX_VLISTS`.
+
+### Smooth round widgets
+`ui.setSmoothShapes(true)` draws knob / arc, gauge, spinner, LED, switch and slider handles with anti-aliased edges. On by default in the full profile.
+
+### Why there are no dirty rectangles
+A full redraw of a busy screen measured about 50 us on a PC, so roughly 1-2 ms on an ESP32-S3, while the SPI transfer takes tens of ms and `display()` already sends
+only the changed columns. A partial redraw would add bugs for no visible gain, so WraithUI still redraws whole screens.

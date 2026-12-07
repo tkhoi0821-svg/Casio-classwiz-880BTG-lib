@@ -10,7 +10,7 @@ if shutil.which('ffmpeg'):
     subprocess.run([sys.executable, os.path.join(HERE, '..', '..', 'tools', 'c2vtool.py'), 'encode', 'smoke_data/video.mjpeg', '-o', 'smoke_data/clip.c2v', '--fps', '10'], check=True, capture_output=True)
 # sketch -> (iterations, serial input, minimum inked pixels)
 PLAN = {
-  'Basic': (3, '', 30), 'P4Speed': (30, '', 50), 'Animation': (40, '', 5), 'IconSweep': (2, '', 0), 'Showcase': (4, '', 200), 'Dashboard': (60, '', 200),
+  'Basic': (3, '', 30), 'P4Speed': (30, '', 50), 'WraithIcons': (40, 'sssssee', 80), 'Animation': (40, '', 5), 'IconSweep': (2, '', 0), 'Showcase': (4, '', 200), 'Dashboard': (60, '', 200),
   'Haunted': (1, '', 0), 'UnicodeDemo': (2, '', 100), 'UnicodeCompact': (1, '', 200), 'Fonts': (1, '', 0),
   'WraithDemo': (150, 'sddeewaq', 100), 'WraithShowcase': (250, 'esdesdsdaqes', 100), 'WraithKeyboard': (200, 'eeddesqq', 50), 'ConsoleDemo': (30, 'hello console\\nxin chao the gioi\\nu\\nd\\n', 100),
   'Calculator': (10, '7e8e9e=e', 30), 'WraithLauncher': (120, 'eeweedwaq', 100), 'WraithCalculator': (30, '1/3+1/6=r16)+c', 40), 'WraithScripting': (80, 'dddwwae', 80),

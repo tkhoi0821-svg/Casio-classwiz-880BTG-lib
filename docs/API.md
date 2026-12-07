@@ -87,6 +87,7 @@ Generated from the headers in `src/` by `tools/gen_api.py` (do not edit by hand)
 - `void drawLineAA(float x0, float y0, float x1, float y1, uint8_t color = 3)` - Wu line, 1 px wide
 - `void drawCircleAA(float cx, float cy, float r, uint8_t color = 3)` - 1 px ring
 - `void fillCircleAA(float cx, float cy, float r, uint8_t color = 3)`
+- `void fillArcAA(float cx, float cy, float r0, float r1, float a0, float a1, uint8_t color = 3)` - Ring sector with soft edges (same angles as fillArc: 0 = right, clockwise, degrees; a1 - a0 >= 360 is a full ring). r0 = inner radius, r1 = outer.
 #### text (5x7 font in a 6x8 cell, works with print()/println())
 
 - `void setCursor(int16_t x, int16_t y)`
@@ -201,6 +202,14 @@ Generated from the headers in `src/` by `tools/gen_api.py` (do not edit by hand)
 - `uint8_t toggle (uint8_t scr, int16_t x, int16_t y, bool on = false)`
 - `uint8_t checkbox(uint8_t scr, int16_t x, int16_t y, int16_t w, const char* text, bool checked = false, uint16_t cap = 0)`
 - `uint8_t list (uint8_t scr, int16_t x, int16_t y, int16_t w, int16_t h, const char* const* items, uint8_t n)`
+- `typedef const char* (*ListCb)(uint16_t index, void* user, char* buf, uint8_t cap)` - 1.7.0: virtual list - up to 32767 rows, nothing stored per row. The callback gives the text of row `index` when it is drawn: return a pointer that stays valid until the next call (a flash string, a table entry) or fill `buf` (cap bytes) and return it. Rows may start with a SYM_ icon (see addFallbackFont). Works like list(): keys, touch, drag, setValue / value, EV_CLICK with the row index; holding UP / DOWN for more than a second jumps faster.
+- `uint8_t vlist (uint8_t scr, int16_t x, int16_t y, int16_t w, int16_t h, uint16_t count, ListCb cb, void* user = nullptr)`
+- `void setCount(uint8_t vlist, uint16_t count)` - rows changed; the selection and the view are kept inside the new range
+- `uint16_t count (uint8_t vlist) const`
+- `void refresh (uint8_t vlist)` - the texts changed, the count did not
+- `void scrollToRow(uint8_t vlist, uint16_t row, bool select = false)` - bring a row into view (select: also make it the selected row)
+- `void setSmoothShapes(bool on)` - 1.7.0: round widgets (knob, gauge, spinner, LED, slider handle, switch) with anti-aliased edges (uses the 2 middle grays). Default: on for the full profile, off for lite.
+- `bool smoothShapes() const`
 - `uint8_t gauge (uint8_t scr, int16_t cx, int16_t cy, int16_t r, int16_t mn, int16_t mx, int16_t value = 0)` - x,y = CENTER of the half ring
 - `uint8_t chart (uint8_t scr, int16_t x, int16_t y, int16_t w, int16_t h, int16_t* buf, uint16_t n, int16_t vmin, int16_t vmax)` - vmin == vmax: auto range
 - `uint8_t textarea(uint8_t scr, int16_t x, int16_t y, int16_t w, int16_t h, uint16_t cap = 192)` - wrapped, scrollable text / log (setEditable: an editor)
