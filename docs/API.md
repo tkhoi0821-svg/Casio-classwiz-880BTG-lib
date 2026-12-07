@@ -12,9 +12,18 @@ Generated from the headers in `src/` by `tools/gen_api.py` (do not edit by hand)
 - `static const int16_t WIDTH = 192` - physical size (rotation 0)
 - `static const int16_t HEIGHT = 63` - dot rows; the 64th row is the icon row
 - `CasioST75256(int8_t cs, int8_t a0, int8_t rst, int8_t sck = -1, int8_t sda = -1, SPIClass* spi = &SPI)` - cs, a0, rst = control pins. sck/sda are only used on ESP32 (custom SPI pins). On other boards use the default SPI pins.
-- `bool begin(uint32_t spiHz = 1000000, bool clearScreen = true)` - Reset, init, clear, display ON. Call after setMirror()/setColumnOffset() if you change them.
+- `~CasioST75256()`
+- `bool begin(uint32_t spiHz = CASIO_DEFAULT_SPI_HZ, bool clearScreen = true)` - Reset, init, clear, display ON. Call after setMirror()/setColumnOffset() if you change them. spiHz default: 1 MHz on the lite profile, 8 MHz on the full profile (CASIO_DEFAULT_SPI_HZ, see CasioConfig.h).
 - `void display(bool all = false)` - Send the framebuffer to the LCD. v0.3.0+: the buffer is diffed against what was last sent, and only the changed column runs of each page are transmitted (pass true to force a full refresh).
 - `void markAllDirty()`
+#### v1.6.0: faster output
+
+- `bool setAsync(bool on, int8_t core = -1, uint8_t priority = 2, uint16_t stackBytes = 3072)` - Background display task (ESP32 family, FreeRTOS). With it on, display() copies the framebuffer (3 KB) and returns at once; a task diffs and sends it over SPI while your code draws the next frame. display() waits only if the previous frame is still being sent. Every other call that talks to the panel (setVop, displayOn, sleep, ...) waits for the task first. Use it from ONE thread (the one that draws). core -1 = any core. Returns false when not supported / out of memory.
+- `bool asyncEnabled() const`
+- `void waitDisplay()` - returns when the last display() has reached the panel (no-op when not async)
+- `uint32_t bytesSent() const` - RAM bytes sent to the panel since begin() (statistics)
+- `uint32_t lastFlushUs() const` - time the last flush took (display() itself when sync, the task's work when async)
+- `void blitFrame2bpp(const uint8_t* frame)` - Fast copy of a packed 2bpp frame of exactly 192x63 (3024 bytes, the format of CasioJpeg / CasioC2v / readFrame2bpp) into the framebuffer. Same result as drawBitmap2bpp(0, 0, f, 192, 63) but without a call per pixel; falls back to it when the screen is rotated, clipped or inverted in software.
 - `const uint8_t* frameBuffer() const` - 16 pages x 192 columns
 #### panel settings
 
@@ -22,7 +31,7 @@ Generated from the headers in `src/` by `tools/gen_api.py` (do not edit by hand)
 - `void setColumnOffset(uint8_t off)` - default 0x40
 - `void setMirror(bool x, bool y)` - default x=false, y=true
 - `void setA0Inverted(bool inv)` - debug only
-- `void setBlockWrite(bool on)` - one SPI transaction per column run (faster, less tested)
+- `void setBlockWrite(bool on)` - batched SPI (one transaction per flush, CS per run). Default: on for the full profile
 - `void setInvertColors(bool inv)` - software: swap black/white when drawing
 - `void setDisplayInverse(bool inv)` - hardware inverse (A6/A7)
 - `void displayOn(bool on)`
@@ -72,12 +81,20 @@ Generated from the headers in `src/` by `tools/gen_api.py` (do not edit by hand)
 - `size_t printf(const char* fmt, ...) __attribute__((format(printf, 2, 3)))` - print() with a format string
 - `void fadeTo(uint16_t target, uint16_t ms)` - Smoothly ramp the contrast (Vop) to `target` over about `ms` milliseconds (blocking).
 - `uint16_t getVop() const`
+#### v1.6.0: anti-aliased drawing (uses the 2 middle grays; coordinates may be fractional)
+
+- `void blendPixel(int16_t x, int16_t y, uint8_t color, uint8_t coverage)` - Blend `color` over the pixel already there: coverage 0..255.
+- `void drawLineAA(float x0, float y0, float x1, float y1, uint8_t color = 3)` - Wu line, 1 px wide
+- `void drawCircleAA(float cx, float cy, float r, uint8_t color = 3)` - 1 px ring
+- `void fillCircleAA(float cx, float cy, float r, uint8_t color = 3)`
 #### text (5x7 font in a 6x8 cell, works with print()/println())
 
 - `void setCursor(int16_t x, int16_t y)`
 - `void setTextSize(uint8_t s)`
 - `void setTextColor(uint8_t fg, int16_t bg = -1)` - bg -1 = transparent
 - `void setTextWrap(bool w)` - default true
+- `void setTextSmooth(bool on)` - v1.6.0: for text size >= 2 with the built-in 5x7 font or 1-bit Unicode fonts, scale with smoothed (grayscale) edges instead of plain pixel doubling. Default on for the full profile, off for lite.
+- `bool textSmooth() const`
 - `void setFont(const GFXfont* f)` - Custom font (GFXfont, see gfxfont.h). With a custom font the cursor y is the text BASELINE (like Adafruit GFX); setFont(nullptr) goes back to the built-in 5x7 font (cursor y = top).
 - `bool addUFont(const UFont* f)` - Unicode fonts (v0.6.0): UTF-8 text with Vietnamese, Thai, Chinese... Include a font header and add it: #include <CasioFont_VI.h>   ->  lcd.addUFont(&UFONT_VI);   lcd.print("Tiếng Việt"); Up to 4 fonts are searched in the order they were added (so you can mix e.g. VI + TH + ZH_CN). Cursor y is the top of the cell. While a font is added it replaces the built-in 5x7 font.
 - `void clearUFonts()`
@@ -99,9 +116,19 @@ Generated from the headers in `src/` by `tools/gen_api.py` (do not edit by hand)
 - `void iconClear()`
 - `void iconFill()`
 - `void iconSet(int16_t x0, int16_t x1, bool on = true)`
-- `static const uint8_t MAX_ICONS = 32` - Name your own icons once you know their columns (see the IconSweep example): lcd.defineIcon(0, 8, 15);   // id 0 = columns 8..15 lcd.icon(0, true);
+- `static const uint8_t MAX_ICONS = CASIO_MAX_ICONS` - Name your own icons once you know their columns (see the IconSweep example): lcd.defineIcon(0, 8, 15);   // id 0 = columns 8..15 lcd.icon(0, true); 32 (lite) / 64 (full)
 - `void defineIcon(uint8_t id, int16_t x0, int16_t x1)`
 - `void icon(uint8_t id, bool on = true)`
+- `int8_t iconDefine(const char* name, int16_t x0, int16_t x1)` - v1.6.0: smarter icon row. Name an icon once, then use the name; blink it; show levels; keep the column map as text. lcd.iconDefine("FIX", 8, 15);   lcd.iconOn("FIX");   lcd.iconBlink(lcd.iconId("FIX"), 500); up to 7 characters; same name again updates it. Returns the id or -1
+- `int8_t iconId(const char* name) const` - -1 when unknown
+- `void iconOn(const char* name, bool on = true)`
+- `void iconToggle(uint8_t id)`
+- `bool iconIsOn(uint8_t id) const`
+- `void iconBlink(uint8_t id, uint16_t periodMs, uint8_t dutyPercent = 50, bool onWhenStopped = false)` - Blink: period in ms, duty = percent of the period it is lit. Needs iconUpdate(millis()) in loop(). period 0 stops it and leaves `on`.
+- `bool iconUpdate(uint32_t nowMs)` - returns true when something changed (display() then sends only the icon row)
+- `void iconLevel(uint8_t firstId, uint8_t count, uint8_t level)` - Bars: lights ids firstId .. firstId+level-1 and clears the rest of the `count` ids (battery, signal, volume ...).
+- `size_t iconMapSave(char* out, size_t cap) const` - The map as text, e.g. "FIX=8-15;SCI=16-23;#5=40-47" (unnamed icons are "#id"). Save it in a file after IconSweep, load it at boot. returns the length written (0 if cap too small)
+- `uint8_t iconMapLoad(const char* text)` - returns how many icons were defined
 #### HAUNTED FX (v0.5.0): effects that work on the framebuffer, call display() afterwards
 
 - `void fxSeed(uint32_t s)` - seed the effect RNG (esp_random() etc.)
@@ -559,7 +586,7 @@ Generated from the headers in `src/` by `tools/gen_api.py` (do not edit by hand)
 - `static const int16_t OUT_W = 192, OUT_H = 63`
 - `static const size_t FRAME_BYTES = OUT_W * OUT_H / 4` - 3024
 - `enum Fit : uint8_t { STRETCH, FIT, FILL }` - ignore aspect / letterbox / crop to fill
-- `enum Dither : uint8_t { DITHER_NONE, DITHER_BAYER, DITHER_FLOYD }`
+- `enum Dither : uint8_t { DITHER_NONE, DITHER_BAYER, DITHER_FLOYD, DITHER_BAYER8, DITHER_ATKINSON, DITHER_SIERRA }` - 1.6.0: 8x8 ordered (finer, still stable for video), Atkinson (crisp, keeps highlights), Sierra Lite (soft)
 - `enum Result : int8_t { OK = 0, ERR_FORMAT = -1, ERR_TRUNCATED = -2, ERR_UNSUPPORTED = -3, ERR_DATA = -4, ERR_SIZE = -5, ERR_MEMORY = -6 }`
 - `CasioJpeg()`
 - `~CasioJpeg()`
@@ -573,6 +600,13 @@ Generated from the headers in `src/` by `tools/gen_api.py` (do not edit by hand)
 - `void setGamma(float g)` - >1 brightens midtones
 - `void setInvert(bool i)` - bright pixels -> black
 - `void setBackground(uint8_t lvl)` - letterbox bars: 0 white .. 3 black
+#### 1.6.0
+
+- `void setSharpen(float amount)` - unsharp mask on the 192x63 luma before dithering; 0 = off, 0.5..1.5 typical
+- `void setAutoLevel(bool on, uint8_t smooth = 0)` - Stretch each frame's brightness range (1st..99th percentile) to the full range. smooth 0 = every frame on its own (stills); 1..7 = weight in eighths of the previous frame's range, so video does not pump (5 is a good start).
+- `bool useHardware(bool on)` - Decode with the ESP32-P4 hardware JPEG engine when the build has it (CASIO_HAS_HW_JPEG); a frame the engine refuses (progressive, odd sampling ...) falls back to the software decoder. Returns false when this build has no hardware decoder.
+- `bool hardwareActive() const`
+- `Result fromGray(const uint8_t* gray, uint16_t w, uint16_t h, size_t stride, uint8_t* out)` - Resize + dither any 8-bit luma image (a camera Y plane, a render, ...) into `out` with the same fit / look settings as decode().
 #### info about the last decoded frame
 
 - `uint16_t srcWidth() const`

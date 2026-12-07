@@ -1,0 +1,6 @@
+# the main task runs the UI: the default 3.5 KB stack is too small for layout / text drawing
+CONFIG_ESP_MAIN_TASK_STACK_SIZE=8192
+# 100 Hz ticks are the default; 1000 gives delay(1) a real millisecond
+CONFIG_FREERTOS_HZ=1000
+# Serial input / output over the board's native USB port instead of the UART pins (ESP32-S3 / S2 / C3): uncomment
+#CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y

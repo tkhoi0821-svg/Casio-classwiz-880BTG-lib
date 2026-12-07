@@ -1,3 +1,4 @@
+// NOTE (1.6.0): the pool-limit checks below assume the lite profile sizes (4 KB canvas pool, 2 menus); build.sh compiles this test as lite.
 // WraithUI 3: Telex in inputs, editing + selection, i18n, theme files, classes, build(), grid / flex / fit layout, event queue,
 // canvas, calendar, menu, icon grid, scale, status bar, permission dialog, context menu, toast queue, pointer, feedback, pools
 #include <string>
