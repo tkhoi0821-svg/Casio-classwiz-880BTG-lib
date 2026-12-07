@@ -1394,3 +1394,33 @@ uint8_t CasioST75256::iconMapLoad(const char* t) {
   }
   return cnt;
 }
+
+void CasioST75256::fillArcAA(float cx, float cy, float r0, float r1, float a0, float a1, uint8_t color) {
+  if (r1 <= 0 || r1 < r0) return;
+  if (r0 < 0) r0 = 0;
+  float sweep = a1 - a0; if (sweep <= 0) return;
+  bool full = sweep >= 360.0f;
+  const float D2R = 0.01745329252f;
+  auto norm = [](float a) { a = fmodf(a, 360.0f); if (a > 180.0f) a -= 360.0f; if (a <= -180.0f) a += 360.0f; return a; };
+  int x0 = (int)floorf(cx - r1 - 1), x1 = (int)ceilf(cx + r1 + 1), y0 = (int)floorf(cy - r1 - 1), y1 = (int)ceilf(cy + r1 + 1);
+  for (int y = y0; y <= y1; y++) {
+    float dy = (float)y - cy;
+    for (int x = x0; x <= x1; x++) {
+      float dx = (float)x - cx, d = sqrtf(dx * dx + dy * dy);
+      float cr = fminf(r1 + 0.5f - d, 1.0f); if (cr <= 0) continue;
+      if (r0 > 0.5f) { float ci = fminf(d - (r0 - 0.5f), 1.0f); if (ci <= 0) continue; cr = fminf(cr, ci); }
+      float ca = 1.0f;
+      if (!full && d > 0.01f) {
+        float th = atan2f(dy, dx) / D2R;
+        float rs = norm(th - a0), re = norm(th - a1);
+        // signed distance (px) inside the start edge and inside the end edge; beyond +-90 deg the half plane is decided by the sign alone
+        float ss = fabsf(rs) < 90.0f ? d * sinf(rs * D2R) : (rs > 0 ? 1e3f : -1e3f);
+        float se = fabsf(re) < 90.0f ? -d * sinf(re * D2R) : (re < 0 ? 1e3f : -1e3f);
+        float cs = fminf(fmaxf(0.5f + ss, 0.0f), 1.0f), ce = fminf(fmaxf(0.5f + se, 0.0f), 1.0f);
+        ca = sweep > 180.0f ? fmaxf(cs, ce) : cs * ce;
+      }
+      float c = cr * ca; if (c <= 0) continue;
+      blendPixel((int16_t)x, (int16_t)y, color, (uint8_t)(c * 255.0f + 0.5f));
+    }
+  }
+}

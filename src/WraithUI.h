@@ -59,6 +59,9 @@
 #ifndef WRAITH_MAX_MENUS
 #define WRAITH_MAX_MENUS CASIO_PICK(2, 6)
 #endif
+#ifndef WRAITH_MAX_VLISTS
+#define WRAITH_MAX_VLISTS CASIO_PICK(2, 6)             // virtual lists (vlist)
+#endif
 #ifndef WRAITH_MAX_FONTS
 #define WRAITH_MAX_FONTS CASIO_PICK(6, 12)             // fonts registered by name (registerFont)
 #endif
@@ -130,6 +133,18 @@ class WraithUI {
   uint8_t toggle  (uint8_t scr, int16_t x, int16_t y, bool on = false);
   uint8_t checkbox(uint8_t scr, int16_t x, int16_t y, int16_t w, const char* text, bool checked = false, uint16_t cap = 0);
   uint8_t list    (uint8_t scr, int16_t x, int16_t y, int16_t w, int16_t h, const char* const* items, uint8_t n);
+  // 1.7.0: virtual list - up to 32767 rows, nothing stored per row. The callback gives the text of row `index` when it is drawn: return a pointer that stays valid
+  // until the next call (a flash string, a table entry) or fill `buf` (cap bytes) and return it. Rows may start with a SYM_ icon (see addFallbackFont). Works like list():
+  // keys, touch, drag, setValue / value, EV_CLICK with the row index; holding UP / DOWN for more than a second jumps faster.
+  typedef const char* (*ListCb)(uint16_t index, void* user, char* buf, uint8_t cap);
+  uint8_t vlist   (uint8_t scr, int16_t x, int16_t y, int16_t w, int16_t h, uint16_t count, ListCb cb, void* user = nullptr);
+  void    setCount(uint8_t vlist, uint16_t count);                         // rows changed; the selection and the view are kept inside the new range
+  uint16_t count  (uint8_t vlist) const;
+  void    refresh (uint8_t vlist)                                          { if (alive(vlist)) _dirty = true; }   // the texts changed, the count did not
+  void    scrollToRow(uint8_t vlist, uint16_t row, bool select = false);  // bring a row into view (select: also make it the selected row)
+  // 1.7.0: round widgets (knob, gauge, spinner, LED, slider handle, switch) with anti-aliased edges (uses the 2 middle grays). Default: on for the full profile, off for lite.
+  void    setSmoothShapes(bool on)                                         { _smoothShapes = on; _dirty = true; }
+  bool    smoothShapes() const                                             { return _smoothShapes; }
   uint8_t gauge   (uint8_t scr, int16_t cx, int16_t cy, int16_t r, int16_t mn, int16_t mx, int16_t value = 0);   // x,y = CENTER of the half ring
   uint8_t chart   (uint8_t scr, int16_t x, int16_t y, int16_t w, int16_t h, int16_t* buf, uint16_t n, int16_t vmin, int16_t vmax);   // vmin == vmax: auto range
   uint8_t textarea(uint8_t scr, int16_t x, int16_t y, int16_t w, int16_t h, uint16_t cap = 192);   // wrapped, scrollable text / log (setEditable: an editor)
@@ -382,7 +397,7 @@ class WraithUI {
                         T_INPUT, T_DROPDOWN, T_ROLLER, T_SPINBOX, T_TABVIEW, T_ARC, T_METER, T_LED, T_SPINNER, T_IMAGE, T_TABLE, T_CUSTOM, T_KEYBOARD,
                         T_SCALE, T_CALENDAR, T_MENU, T_ICONGRID, T_CANVAS };
   enum : uint8_t { F_VISIBLE = 1, F_ENABLED = 2, F_FONTSET = 4, F_SCROLL = 8, F_VERT = 16, F_FOLLOW = 32, F_INTERACT = 64, F_HEADER = 128 };
-  enum : uint8_t { F2_KEY = 1, F2_TELEX_ON = 2, F2_TELEX_OFF = 4, F2_EDIT = 8, F2_CONTEXT = 16, F2_LABELS = 32, F2_KEYS = 64 };
+  enum : uint8_t { F2_KEY = 1, F2_TELEX_ON = 2, F2_TELEX_OFF = 4, F2_EDIT = 8, F2_CONTEXT = 16, F2_LABELS = 32, F2_KEYS = 64, F2_VIRT = 128 };
   struct W {
     uint8_t type = T_FREE, screen = 0, parent = NONE, tab = NONE, flags = 0, align = 0, longMode = 0, layout = 0;
     uint8_t gap = 0, pad = 0, n = 0, top = 0, cols = 0, autosz = 0;      // autosz: bit0 = width automatic, bit1 = height automatic
@@ -410,6 +425,18 @@ class WraithUI {
   struct CanvasBlock { uint16_t off, len; uint8_t owner; };
   struct Lang { char code[8]; const I18nEntry* tbl; uint16_t n; bool used; };
   struct Dyn { const char* key; const char* text; uint8_t lang; };
+  struct VState { uint8_t owner = NONE; ListCb cb = nullptr; void* user = nullptr; };
+  VState  _vs[WRAITH_MAX_VLISTS]; char _vbuf[48];
+  bool    _smoothShapes = CASIO_DEFAULT_SMOOTH;
+  void    sfArc(int16_t cx, int16_t cy, int16_t r0, int16_t r1, int16_t a0, int16_t a1, uint8_t col) { if (_smoothShapes) _lcd.fillArcAA(cx, cy, r0 - 0.5f, r1 + 0.5f, a0, a1, col); else _lcd.fillArc(cx, cy, r0, r1, a0, a1, col); }
+  void    sfDisc(int16_t x, int16_t y, int16_t r, uint8_t col)   { if (_smoothShapes) _lcd.fillCircleAA(x, y, r + 0.5f, col); else _lcd.fillCircle(x, y, r, col); }
+  void    sfRing(int16_t x, int16_t y, int16_t r, uint8_t col)   { if (_smoothShapes) _lcd.drawCircleAA(x, y, r + 0.25f, col); else _lcd.drawCircle(x, y, r, col); }
+  VState* vstate(uint8_t id) { for (uint8_t i = 0; i < WRAITH_MAX_VLISTS; i++) if (_vs[i].owner == id) return &_vs[i]; return nullptr; }
+  bool    isVirt(const W& w) const { return w.type == T_LIST && (w.f2 & F2_VIRT); }
+  uint16_t listCount(const W& w) const { return isVirt(w) ? w.n16 : w.n; }
+  int16_t listTop(const W& w) const { return isVirt(w) ? w.sy : w.top; }
+  void    setListTop(W& w, int16_t t) { if (isVirt(w)) w.sy = t; else w.top = (uint8_t)t; }
+  const char* listItem(const W& w, int16_t idx);
 
   uint8_t alloc(uint8_t type, uint8_t scr, int16_t x, int16_t y, int16_t w, int16_t h);
   void    initText(W& w, const char* t, uint16_t cap);

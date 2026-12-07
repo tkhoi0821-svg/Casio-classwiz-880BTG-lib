@@ -7,9 +7,9 @@
 //   * 4-gray mode, 2 bits per pixel, 4 vertical pixels per byte
 //   * SPI mode 0, A0 low = command, A0 high = data
 #pragma once
-#define CASIO_ST75256_VERSION       "1.6.0"
+#define CASIO_ST75256_VERSION       "1.7.0"
 #define CASIO_ST75256_VERSION_MAJOR 1
-#define CASIO_ST75256_VERSION_MINOR 6
+#define CASIO_ST75256_VERSION_MINOR 7
 #define CASIO_ST75256_VERSION_PATCH 0
 #include <Arduino.h>
 #include <SPI.h>
@@ -131,6 +131,8 @@ class CasioST75256 : public Print {
   void drawLineAA(float x0, float y0, float x1, float y1, uint8_t color = 3);          // Wu line, 1 px wide
   void drawCircleAA(float cx, float cy, float r, uint8_t color = 3);                    // 1 px ring
   void fillCircleAA(float cx, float cy, float r, uint8_t color = 3);
+  // Ring sector with soft edges (same angles as fillArc: 0 = right, clockwise, degrees; a1 - a0 >= 360 is a full ring). r0 = inner radius, r1 = outer.
+  void fillArcAA(float cx, float cy, float r0, float r1, float a0, float a1, uint8_t color = 3);
 
   // ---- text (5x7 font in a 6x8 cell, works with print()/println()) ----
   void setCursor(int16_t x, int16_t y) { _cx = x; _cy = y; }

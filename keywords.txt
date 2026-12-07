@@ -486,3 +486,8 @@ setSharpen	KEYWORD2
 setAutoLevel	KEYWORD2
 useHardware	KEYWORD2
 CASIO_PROFILE_NAME	LITERAL1
+vlist	KEYWORD2
+setCount	KEYWORD2
+scrollToRow	KEYWORD2
+setSmoothShapes	KEYWORD2
+fillArcAA	KEYWORD2

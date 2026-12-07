@@ -205,6 +205,46 @@ uint8_t WraithUI::toggle(uint8_t s, int16_t x, int16_t y, bool on) {
 uint8_t WraithUI::checkbox(uint8_t s, int16_t x, int16_t y, int16_t w, const char* t, bool c, uint16_t cap) {
   uint8_t i = alloc(T_CHECK, s, x, y, w, 9); if (i != NONE) { initText(_w[i], t, cap); _w[i].val = c; } return i;
 }
+uint8_t WraithUI::vlist(uint8_t s, int16_t x, int16_t y, int16_t w, int16_t h, uint16_t count, ListCb cb, void* user) {
+  if (!cb) return NONE;
+  VState* slot = nullptr;
+  for (uint8_t i = 0; i < WRAITH_MAX_VLISTS; i++) if (_vs[i].owner == NONE) { slot = &_vs[i]; break; }
+  if (!slot) return NONE;
+  uint8_t i = alloc(T_LIST, s, x, y, w, h);
+  if (i == NONE) return NONE;
+  slot->owner = i; slot->cb = cb; slot->user = user;
+  _w[i].f2 |= F2_VIRT; _w[i].n16 = count > 32767 ? 32767 : count; _w[i].p1 = nullptr;
+  return i;
+}
+void WraithUI::setCount(uint8_t id, uint16_t count) {
+  if (!alive(id) || !isVirt(_w[id])) return;
+  W& w = _w[id]; if (count > 32767) count = 32767;
+  w.n16 = count;
+  if (w.val >= (int16_t)count) w.val = count ? count - 1 : 0;
+  if (w.sy > w.val) w.sy = w.val;
+  if (w.sy < 0) w.sy = 0;
+  listKeepVisible(w); _dirty = true;
+}
+uint16_t WraithUI::count(uint8_t id) const { return (id < WRAITH_MAX_WIDGETS && _w[id].type == T_LIST) ? listCount(_w[id]) : 0; }
+void WraithUI::scrollToRow(uint8_t id, uint16_t row, bool select) {
+  if (!alive(id) || !isVirt(_w[id])) return;
+  W& w = _w[id]; if (!w.n16) return;
+  if (row >= w.n16) row = w.n16 - 1;
+  if (select) w.val = (int16_t)row;
+  useFont(w); int16_t rowH = _lcd.fontHeight() + 1, rows = (w.h - 2) / rowH; _lcd.clearUFonts(); if (rows < 1) rows = 1;
+  int16_t t = (int16_t)row - rows / 2; int16_t maxTop = (int16_t)w.n16 - rows; if (maxTop < 0) maxTop = 0;
+  w.sy = t < 0 ? 0 : t > maxTop ? maxTop : t; _dirty = true;
+}
+const char* WraithUI::listItem(const W& w, int16_t idx) {
+  if (isVirt(w)) {
+    uint8_t id = (uint8_t)(&w - _w); VState* v = vstate(id);
+    if (!v || !v->cb || idx < 0 || idx >= (int16_t)w.n16) return "";
+    _vbuf[0] = 0; const char* t = v->cb((uint16_t)idx, v->user, _vbuf, sizeof(_vbuf));
+    return t ? t : "";
+  }
+  return ((const char* const*)w.p1)[idx];
+}
+
 uint8_t WraithUI::list(uint8_t s, int16_t x, int16_t y, int16_t w, int16_t h, const char* const* items, uint8_t n) {
   uint8_t i = alloc(T_LIST, s, x, y, w, h); if (i != NONE) { _w[i].p1 = items; _w[i].n = n; } return i;
 }
@@ -288,6 +328,7 @@ uint8_t WraithUI::iconGrid(uint8_t s, int16_t x, int16_t y, int16_t w, int16_t h
 }
 void WraithUI::setIcons(uint8_t id, const IconItem* items, uint8_t n) {
   if (!alive(id) || _w[id].type != T_ICONGRID) return;
+  if (isVirt(_w[id])) return;                                     // a virtual list gets its rows from the callback
   _w[id].p1 = items; _w[id].n = n; if (_w[id].val >= n) _w[id].val = n ? n - 1 : 0; _w[id].top = 0; _dirty = true;
 }
 
@@ -327,6 +368,7 @@ void WraithUI::setValue(uint8_t id, int16_t v) {
   if (w.type == T_INPUT || w.type == T_TEXTAREA) return;
   if (w.type == T_CALENDAR) { setDate(id, w.mx, (uint8_t)w.mn, (uint8_t)(v < 1 ? 1 : v)); return; }
   if (w.type == T_MENU) { MenuState* m = menuState(id); if (m) { MenuLevel& L = m->lv[m->depth]; L.sel = (uint8_t)(v < 0 ? 0 : v >= L.n ? (L.n ? L.n - 1 : 0) : v); _dirty = true; } return; }
+  if (isVirt(w)) { v = imax(0, imin(v, (int16_t)w.n16 - 1)); w.val = v; listKeepVisible(w); _dirty = true; return; }
   if (v < w.mn) v = w.mn;
   if (v > w.mx) v = w.mx;
   if (w.type == T_LIST || w.type == T_DROPDOWN || w.type == T_ROLLER || w.type == T_TABLE || w.type == T_ICONGRID) { v = imax(0, imin(v, (int16_t)w.n - 1 - ((w.flags & F_HEADER) ? 1 : 0))); if (w.type == T_LIST) listKeepVisible(w); }
@@ -427,6 +469,7 @@ void WraithUI::remove(uint8_t id) {
   if (_ptr.id == id) _ptr.id = NONE;
   if (_ptr.scroller == id) _ptr.scroller = NONE;
   canvasFree(id);
+  for (uint8_t k = 0; k < WRAITH_MAX_VLISTS; k++) if (_vs[k].owner == id) _vs[k] = VState();
   for (uint8_t k = 0; k < WRAITH_MAX_MENUS; k++) if (_menus[k].owner == id) _menus[k].owner = NONE;
   dropEventsFor(id);
   W& w = _w[id]; freeText(w);
@@ -870,8 +913,11 @@ bool WraithUI::repeatable(uint8_t t) {
 void WraithUI::listKeepVisible(W& w) {
   useFont(w);
   int16_t rowH = _lcd.fontHeight() + 1, rows = (w.h - 2) / rowH; if (rows < 1) rows = 1;
-  if (w.val < w.top) w.top = w.val;
-  if (w.val >= w.top + rows) w.top = w.val - rows + 1;
+  int16_t top = listTop(w);
+  if (w.val < top) top = w.val;
+  if (w.val >= top + rows) top = w.val - rows + 1;
+  if (isVirt(w)) { int16_t maxTop = (int16_t)w.n16 - rows; if (maxTop < 0) maxTop = 0; if (top > maxTop) top = maxTop; if (top < 0) top = 0; }
+  setListTop(w, top);
   _lcd.clearUFonts();
 }
 int16_t WraithUI::textLines(W& w) { useFont(w); int16_t n = _lcd.measureWrapped(text(&w - _w), w.w - 5); return n; }
@@ -886,7 +932,7 @@ void WraithUI::handleKey(Key k) {
   switch (f->type) {
     case T_LIST: case T_TABLE:
       if (vert) {
-        int16_t maxv = (int16_t)f->n - 1 - ((f->type == T_TABLE && (f->flags & F_HEADER)) ? 1 : 0);
+        int16_t maxv = (int16_t)listCount(*f) - 1 - ((f->type == T_TABLE && (f->flags & F_HEADER)) ? 1 : 0);
         if (f->val + d >= 0 && f->val + d <= maxv) { f->val += d; if (f->type == T_LIST) listKeepVisible(*f); feedback(FB_SCROLL); _lastScroll = _now; } else moveFocus(d);
       } else moveFocus(d);
       return;
@@ -1083,6 +1129,8 @@ bool WraithUI::update(uint32_t now) {
   }
   if (_held >= 0 && _focus != NONE && alive(_focus) && repeatable(_w[_focus].type) && now - _heldSince >= 400 && now - _lastRep >= 90 && !_mb.active && !_perm.active && !_ctx.active && _ddOpen == NONE) {
     _lastRep = now; handleKey((Key)_held);
+    if (_w[_focus].type == T_LIST && (_w[_focus].f2 & F2_VIRT) && now - _heldSince >= 1200)      // long lists: faster after a second
+      for (uint8_t k = 0; k < (now - _heldSince >= 2400 ? 14 : 4); k++) handleKey((Key)_held);
   }
   if (_toast.active) { if ((int32_t)(now - _toast.until) >= 0) nextToast(now); else anim = true; }
   if (_theme == THEME_HAUNTED && now < _glitchUntil) anim = true;

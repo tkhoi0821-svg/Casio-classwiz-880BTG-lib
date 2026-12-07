@@ -136,18 +136,18 @@ void WraithUI::drawWidget(uint8_t id, int16_t ax, int16_t ay, bool foc) {
       if (w.flags & F_VERT) {
         int16_t mx = ax + w.w / 2, ky = ay + w.h - 4 - (int16_t)(pos * (w.h - 8) / (range * 16));
         _lcd.fillRect(mx - 1, ay, 3, w.h, c.track); _lcd.fillRect(mx - 1, ky, 3, ay + w.h - ky, acc);
-        _lcd.fillCircle(mx, ky, 3, acc); if (foc) _lcd.drawCircle(mx, ky, 5, c.fg);
+        sfDisc(mx, ky, 3, acc); if (foc) sfRing(mx, ky, 5, c.fg);
       } else {
         int16_t my = ay + w.h / 2, kx = ax + 4 + (int16_t)(pos * (w.w - 8) / (range * 16));
         _lcd.fillRect(ax, my - 1, w.w, 3, c.track); _lcd.fillRect(ax, my - 1, kx - ax, 3, acc);
-        _lcd.fillCircle(kx, my, 3, acc); if (foc) _lcd.drawCircle(kx, my, 5, c.fg);
+        sfDisc(kx, my, 3, acc); if (foc) sfRing(kx, my, 5, c.fg);
       }
       break;
     }
     case T_TOGGLE: {
       bool on = w.val;
       if (on) _lcd.fillRoundRect(ax, ay, w.w, w.h, 5, dis ? c.dis : c.accent); else _lcd.drawRoundRect(ax, ay, w.w, w.h, 5, fg);
-      _lcd.fillCircle(on ? ax + w.w - 6 : ax + 5, ay + 5, 3, on ? c.bg : fg);
+      sfDisc(on ? ax + w.w - 6 : ax + 5, ay + 5, 3, on ? c.bg : fg);
       if (foc) _lcd.drawRoundRect(ax - 2, ay - 2, w.w + 4, w.h + 4, 6, c.fg);
       break;
     }
@@ -162,14 +162,15 @@ void WraithUI::drawWidget(uint8_t id, int16_t ax, int16_t ay, bool foc) {
       int16_t rowH = fh + 1, rows = imax(1, (int16_t)((w.h - 2) / rowH));
       _lcd.drawRect(ax, ay, w.w, w.h, foc ? c.fg : c.track);
       Rect old = pushClip(ax + 1, ay + 1, w.w - 2, w.h - 2);
-      for (int16_t r = 0; r < rows && w.top + r < w.n; r++) {
-        int16_t idx = w.top + r, ry = ay + 1 + r * rowH;
+      int16_t cnt = (int16_t)listCount(w), top0 = listTop(w);
+      for (int16_t r = 0; r < rows && top0 + r < cnt; r++) {
+        int16_t idx = top0 + r, ry = ay + 1 + r * rowH;
         if (idx == w.val) { _lcd.fillRect(ax + 1, ry, w.w - 4, rowH, foc ? c.fbg : c.track); _lcd.setTextColor(foc ? c.ffg : c.fg); }
         else _lcd.setTextColor(fg);
-        _lcd.setCursor(ax + 3, ry + 1); _lcd.print(tr(item(w.p1, idx)));
+        _lcd.setCursor(ax + 3, ry + 1); _lcd.print(tr(listItem(w, idx)));
       }
       popClip(old);
-      drawScrollbar(ax + w.w - 3, ay + 1, w.h - 2, w.n, rows, w.top, c, true);
+      drawScrollbar(ax + w.w - 3, ay + 1, w.h - 2, cnt, rows, top0, c, true);
       break;
     }
     case T_GAUGE: {                                           // legacy: ax, ay = centre of the half ring, w.w = radius
@@ -177,8 +178,8 @@ void WraithUI::drawWidget(uint8_t id, int16_t ax, int16_t ay, bool foc) {
       int32_t pct = ((w.disp - (int32_t)w.mn * 16) * 100) / ((int32_t)range * 16);
       if (pct < 0) pct = 0;
       if (pct > 100) pct = 100;
-      _lcd.fillArc(ax, ay, r - 6, r, 180, 360, c.track);
-      if (pct > 0) _lcd.fillArc(ax, ay, r - 6, r, 180, 180 + (int16_t)(pct * 180 / 100), c.accent);
+      sfArc(ax, ay, r - 6, r, 180, 360, c.track);
+      if (pct > 0) sfArc(ax, ay, r - 6, r, 180, 180 + (int16_t)(pct * 180 / 100), c.accent);
       char b[16]; snprintf(b, sizeof(b), "%d", (int)((w.disp + 8) / 16));
       textIn(b, ax - r, ay - fh - 1, 2 * r, CENTER);
       break;
@@ -280,11 +281,11 @@ void WraithUI::drawWidget(uint8_t id, int16_t ax, int16_t ay, bool foc) {
       if (pct < 0) pct = 0;
       if (pct > 100) pct = 100;
       int16_t sweep = (int16_t)(pct * 270 / 100);
-      _lcd.fillArc(cx, cy, r - th, r, 135, 405, c.track);
-      if (sweep > 0) _lcd.fillArc(cx, cy, r - th, r, 135, 135 + sweep, dis ? c.dis : c.accent);
+      sfArc(cx, cy, r - th, r, 135, 405, c.track);
+      if (sweep > 0) sfArc(cx, cy, r - th, r, 135, 135 + sweep, dis ? c.dis : c.accent);
       if (w.flags & F_INTERACT) {
         float a = (135 + sweep) * 0.0174533f; int16_t kx = cx + (int16_t)lroundf((r - th / 2.0f) * cosf(a)), ky = cy + (int16_t)lroundf((r - th / 2.0f) * sinf(a));
-        _lcd.fillCircle(kx, ky, th / 2 + 1, c.fg); if (foc) _lcd.drawCircle(kx, ky, th / 2 + 3, c.fg);
+        sfDisc(kx, ky, th / 2 + 1, c.fg); if (foc) sfRing(kx, ky, th / 2 + 3, c.fg);
       }
       char b[12]; snprintf(b, sizeof(b), "%d", (int)((w.disp + 8) / 16)); textIn(b, ax, cy - fh / 2, w.w, CENTER);
       break;
@@ -294,26 +295,26 @@ void WraithUI::drawWidget(uint8_t id, int16_t ax, int16_t ay, bool foc) {
       int32_t pct = ((w.disp - (int32_t)w.mn * 16) * 100) / ((int32_t)range * 16);
       if (pct < 0) pct = 0;
       if (pct > 100) pct = 100;
-      _lcd.fillArc(cx, cy, r - 2, r, 180, 360, c.track);
+      sfArc(cx, cy, r - 2, r, 180, 360, c.track);
       for (int i = 0; i < w.n; i++) {
         float a = (180.0f + i * 180.0f / (w.n - 1)) * 0.0174533f, ca = cosf(a), sa = sinf(a);
         _lcd.drawLine(cx + (int16_t)lroundf((r - 6) * ca), cy + (int16_t)lroundf((r - 6) * sa), cx + (int16_t)lroundf(r * ca), cy + (int16_t)lroundf(r * sa), fg);
       }
       float a = (180.0f + pct * 1.8f) * 0.0174533f;
       _lcd.drawThickLine(cx, cy, cx + (int16_t)lroundf((r - 9) * cosf(a)), cy + (int16_t)lroundf((r - 9) * sinf(a)), 2, dis ? c.dis : c.accent);
-      _lcd.fillCircle(cx, cy, 2, fg);
+      sfDisc(cx, cy, 2, fg);
       char b[12]; snprintf(b, sizeof(b), "%d", (int)((w.disp + 8) / 16)); textIn(b, ax, cy + 3, w.w, CENTER);
       break;
     }
     case T_LED: {
       int16_t r = w.w / 2; uint8_t L = w.val > 3 ? 3 : w.val;
       uint8_t on = L == 3 ? c.accent : L == 2 ? (c.accent == 3 ? 2 : 1) : c.track;
-      if (L == 0) _lcd.drawCircle(ax + r, ay + r, r, fg); else { _lcd.fillCircle(ax + r, ay + r, r, on); _lcd.drawCircle(ax + r, ay + r, r, fg); }
+      if (L == 0) sfRing(ax + r, ay + r, r, fg); else { sfDisc(ax + r, ay + r, r, on); sfRing(ax + r, ay + r, r, fg); }
       break;
     }
     case T_SPINNER: {
       int16_t r = w.w / 2, th = imax(2, (int16_t)(r / 3)); int16_t a = (int16_t)((_now / 3) % 360);
-      _lcd.fillArc(ax + r, ay + r, r - th, r, 0, 359, c.track); _lcd.fillArc(ax + r, ay + r, r - th, r, a, a + 100, c.accent);
+      sfArc(ax + r, ay + r, r - th, r, 0, 359, c.track); sfArc(ax + r, ay + r, r - th, r, a, a + 100, c.accent);
       _needAnim = true;
       break;
     }

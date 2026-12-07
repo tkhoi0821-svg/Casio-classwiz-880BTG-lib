@@ -555,7 +555,7 @@ void WraithUI::pointerMove(int16_t x, int16_t y) {
     if (_ptr.dragged && (w.type == T_LIST || w.type == T_TABLE || w.type == T_ICONGRID || w.type == T_MENU || w.type == T_ROLLER)) {
       useFont(w); int16_t step = _lcd.fontHeight() + 2; _lcd.clearUFonts();
       int16_t rowsMoved = (int16_t)(-dy / step);                                       // drag up = later rows
-      int16_t nv = _ptr.sy0 + rowsMoved * (w.type == T_ICONGRID ? (w.cols ? w.cols : 1) : 1), maxv = (int16_t)w.n - 1;
+      int16_t nv = _ptr.sy0 + rowsMoved * (w.type == T_ICONGRID ? (w.cols ? w.cols : 1) : 1), maxv = (int16_t)listCount(w) - 1;
       if (w.type == T_MENU) { MenuState* m = menuState(_ptr.id); if (m) { int16_t cur = m->lv[m->depth].sel; nv = imax(0, imin(nv, (int16_t)(m->lv[m->depth].n - 1))); if (nv != cur) { m->lv[m->depth].sel = (uint8_t)nv; feedback(FB_SCROLL); } } return; }
       if (w.type == T_TABLE && (w.flags & F_HEADER)) maxv--;
       nv = imax(0, imin(nv, maxv));
@@ -573,7 +573,7 @@ void WraithUI::pointerActivate(uint8_t id, int16_t x, int16_t y) {
   switch (w.type) {
     case T_BUTTON: _flashId = id; _flashUntil = _now + 120; emitClick(id, 1); feedback(FB_CLICK); break;
     case T_TOGGLE: case T_CHECK: w.val = !w.val; emitValue(id, w.val); feedback(FB_TOGGLE); break;
-    case T_LIST: { int16_t r = w.top + (ry - 1) / (fh + 1); if (r >= 0 && r < w.n) { w.val = r; emitClick(id, r); feedback(FB_CLICK); } break; }
+    case T_LIST: { int16_t r = listTop(w) + (ry - 1) / (fh + 1); if (r >= 0 && r < (int16_t)listCount(w)) { w.val = r; emitClick(id, r); feedback(FB_CLICK); } break; }
     case T_TABLE: { int16_t rowH = fh + 2, hdr = (w.flags & F_HEADER) ? 1 : 0, r = w.top + (ry - 1) / rowH - hdr; if (r >= 0 && r < (int16_t)w.n - hdr) { w.val = r; emitClick(id, r); feedback(FB_CLICK); } break; }
     case T_ROLLER: { int16_t rowH = fh + 2, centerY = w.h / 2 - rowH / 2, delta = (ry - centerY + rowH * 8) / rowH - 8;
                      if (delta == 0) { emitClick(id, w.val); feedback(FB_CLICK); } else { int16_t nv = imax(0, imin((int16_t)(w.val + delta), (int16_t)(w.n - 1))); if (nv != w.val) { w.val = nv; emitValue(id, nv); feedback(FB_SCROLL); } } break; }
