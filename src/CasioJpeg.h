@@ -11,13 +11,15 @@
 // Uses about 50 KB of heap (one 192x63 accumulator) on the first decode.
 #pragma once
 #include <Arduino.h>
+#include "CasioConfig.h"
 
 class CasioJpeg {
  public:
   static const int16_t OUT_W = 192, OUT_H = 63;
   static const size_t  FRAME_BYTES = OUT_W * OUT_H / 4;          // 3024
   enum Fit    : uint8_t { STRETCH, FIT, FILL };                  // ignore aspect / letterbox / crop to fill
-  enum Dither : uint8_t { DITHER_NONE, DITHER_BAYER, DITHER_FLOYD };
+  enum Dither : uint8_t { DITHER_NONE, DITHER_BAYER, DITHER_FLOYD,
+                          DITHER_BAYER8, DITHER_ATKINSON, DITHER_SIERRA };   // 1.6.0: 8x8 ordered (finer, still stable for video), Atkinson (crisp, keeps highlights), Sierra Lite (soft)
   enum Result : int8_t { OK = 0, ERR_FORMAT = -1, ERR_TRUNCATED = -2, ERR_UNSUPPORTED = -3,
                          ERR_DATA = -4, ERR_SIZE = -5, ERR_MEMORY = -6 };
 
@@ -35,6 +37,17 @@ class CasioJpeg {
   void setGamma(float g)           { _gamma = g; _lutDirty = true; }          // >1 brightens midtones
   void setInvert(bool i)           { _invert = i; }                           // bright pixels -> black
   void setBackground(uint8_t lvl)  { _bg = lvl & 3; }                         // letterbox bars: 0 white .. 3 black
+  // ---- 1.6.0 ----
+  void setSharpen(float amount)    { _sharpen = amount < 0 ? 0 : amount; }    // unsharp mask on the 192x63 luma before dithering; 0 = off, 0.5..1.5 typical
+  // Stretch each frame's brightness range (1st..99th percentile) to the full range. smooth 0 = every frame on its own (stills);
+  // 1..7 = weight in eighths of the previous frame's range, so video does not pump (5 is a good start).
+  void setAutoLevel(bool on, uint8_t smooth = 0) { _autoLevel = on; _alSmooth = smooth > 7 ? 7 : smooth; _alInit = false; }
+  // Decode with the ESP32-P4 hardware JPEG engine when the build has it (CASIO_HAS_HW_JPEG); a frame the engine refuses
+  // (progressive, odd sampling ...) falls back to the software decoder. Returns false when this build has no hardware decoder.
+  bool useHardware(bool on);
+  bool hardwareActive() const { return _hw; }
+  // Resize + dither any 8-bit luma image (a camera Y plane, a render, ...) into `out` with the same fit / look settings as decode().
+  Result fromGray(const uint8_t* gray, uint16_t w, uint16_t h, size_t stride, uint8_t* out);
 
   // ---- info about the last decoded frame ----
   uint16_t srcWidth()  const { return _W; }
@@ -51,6 +64,10 @@ class CasioJpeg {
   Result setupMaps();
   Result decodeScan();
   void   finish(uint8_t* out);
+  void   postProcess();
+  void   quantize(uint8_t* out);
+  Result hwDecode(const uint8_t* jpg, size_t len, uint8_t* out);
+  void   hwFree();
   void   buildHuff(Huff& h);
   void   buildLut();
   void   bitsFill(Bits& b);
@@ -61,6 +78,9 @@ class CasioJpeg {
 
   Fit _fit = FIT; Dither _dither = DITHER_BAYER;
   int16_t _bright = 0; float _contrast = 1.0f, _gamma = 1.0f; bool _invert = false, _lutDirty = true; uint8_t _bg = 0;
+  float _sharpen = 0; bool _autoLevel = false, _alInit = false, _hw = false; uint8_t _alSmooth = 0; float _alLo = 0, _alHi = 255;
+  void* _hwEng = nullptr; uint8_t* _hwIn = nullptr; uint8_t* _hwOut = nullptr; size_t _hwInCap = 0, _hwOutCap = 0;
+  int16_t _err[3][OUT_W + 4];
   uint8_t _lut[256];
 
   Huff _huff[2][4];
@@ -69,7 +89,7 @@ class CasioJpeg {
   uint16_t _W = 0, _H = 0, _ri = 0;
   const uint8_t* _scan = nullptr; const uint8_t* _end = nullptr;
   uint8_t _shift = 0; int _rw = 0, _rh = 0;
-  int16_t _xmap[1024], _ymap[1024];
+  int16_t _xmap[CASIO_JPEG_MAX_DIM], _ymap[CASIO_JPEG_MAX_DIM];
   uint16_t _xcnt[OUT_W], _ycnt[OUT_H];
   int16_t _rx0 = 0, _ry0 = 0, _rw2 = OUT_W, _rh2 = OUT_H;     // destination rectangle
   uint32_t* _acc = nullptr;

@@ -21,7 +21,7 @@ CasioJpeg::CasioJpeg() {
       }
   }
 }
-CasioJpeg::~CasioJpeg() { if (_acc) free(_acc); }
+CasioJpeg::~CasioJpeg() { if (_acc) free(_acc); hwFree(); }
 
 // ---------------- tables ----------------
 void CasioJpeg::buildHuff(Huff& h) {
@@ -149,7 +149,7 @@ CasioJpeg::Result CasioJpeg::setupMaps() {
   }
   _rw = (_W + (1 << _shift) - 1) >> _shift;
   _rh = (_H + (1 << _shift) - 1) >> _shift;
-  if (_rw > 1024 || _rh > 1024) return ERR_SIZE;
+  if (_rw > CASIO_JPEG_MAX_DIM || _rh > CASIO_JPEG_MAX_DIM) return ERR_SIZE;
   int32_t rw = _rw, rh = _rh;
   _rx0 = 0; _ry0 = 0; _rw2 = OUT_W; _rh2 = OUT_H;
   for (int i = 0; i < rw; i++) _xmap[i] = (int16_t)(i * OUT_W / rw);
@@ -297,6 +297,92 @@ void CasioJpeg::placeBlock(const uint8_t* pix, int N, int X0, int Y0) {
   }
 }
 
+void CasioJpeg::postProcess() {
+  if (_autoLevel) {
+    uint32_t hist[256]; memset(hist, 0, sizeof(hist));
+    int y0 = _ry0 < 0 ? 0 : _ry0, y1 = _ry0 + _rh2 > OUT_H ? OUT_H : _ry0 + _rh2;
+    int x0 = _rx0 < 0 ? 0 : _rx0, x1 = _rx0 + _rw2 > OUT_W ? OUT_W : _rx0 + _rw2;
+    uint32_t n = 0;
+    for (int y = y0; y < y1; y++) for (int x = x0; x < x1; x++) { hist[_gray[y * OUT_W + x]]++; n++; }
+    if (n) {
+      uint32_t cut = n / 100, acc = 0; int lo = 0, hi = 255;
+      for (int i = 0; i < 256; i++) { acc += hist[i]; if (acc > cut) { lo = i; break; } }
+      acc = 0;
+      for (int i = 255; i >= 0; i--) { acc += hist[i]; if (acc > cut) { hi = i; break; } }
+      if (hi - lo < 16) { lo = _alInit ? (int)_alLo : 0; hi = _alInit ? (int)_alHi : 255; }     // flat frame: keep the last range
+      if (!_alInit || !_alSmooth) { _alLo = (float)lo; _alHi = (float)hi; _alInit = true; }
+      else { _alLo = (_alLo * _alSmooth + lo * (8 - _alSmooth)) / 8.0f; _alHi = (_alHi * _alSmooth + hi * (8 - _alSmooth)) / 8.0f; }
+      float range = _alHi - _alLo;
+      if (range >= 16) {
+        uint8_t map[256];
+        for (int i = 0; i < 256; i++) { float v = ((float)i - _alLo) * 255.0f / range; map[i] = (uint8_t)(v < 0 ? 0 : v > 255 ? 255 : v + 0.5f); }
+        for (int i = 0; i < OUT_W * OUT_H; i++) _gray[i] = map[_gray[i]];
+      }
+    }
+  }
+  if (_sharpen > 0.01f) {
+    int amt = (int)(_sharpen * 256.0f);
+    uint8_t prev[OUT_W], cur[OUT_W];
+    memcpy(prev, &_gray[0], OUT_W);
+    for (int y = 0; y < OUT_H; y++) {
+      memcpy(cur, &_gray[y * OUT_W], OUT_W);
+      const uint8_t* nxt = (y + 1 < OUT_H) ? &_gray[(y + 1) * OUT_W] : cur;
+      for (int x = 0; x < OUT_W; x++) {
+        int xl = x > 0 ? x - 1 : 0, xr = x < OUT_W - 1 ? x + 1 : x;
+        int sum = prev[xl] + prev[x] + prev[xr] + cur[xl] + cur[x] + cur[xr] + nxt[xl] + nxt[x] + nxt[xr];
+        int v = cur[x] + (((cur[x] - (sum + 4) / 9) * amt) >> 8);
+        _gray[y * OUT_W + x] = (uint8_t)(v < 0 ? 0 : v > 255 ? 255 : v);
+      }
+      memcpy(prev, cur, OUT_W);
+    }
+  }
+}
+
+static const uint8_t BAYER2[2][2] = {{0, 2}, {3, 1}};
+
+void CasioJpeg::quantize(uint8_t* out) {
+  memset(out, 0, FRAME_BYTES);
+  for (int r = 0; r < 3; r++) memset(_err[r], 0, sizeof(_err[r]));
+  int16_t *cur = _err[0], *n1 = _err[1], *n2 = _err[2];        // error rows for y, y+1, y+2 (index x + 2)
+  for (int y = 0; y < OUT_H; y++) {
+    bool inY = y >= _ry0 && y < _ry0 + _rh2;
+    for (int x = 0; x < OUT_W; x++) {
+      uint8_t lvl;
+      if (!inY || x < _rx0 || x >= _rx0 + _rw2) lvl = _bg;
+      else {
+        int d = _invert ? _gray[y * OUT_W + x] : 255 - _gray[y * OUT_W + x];   // darkness 0..255
+        if (_dither == DITHER_NONE) lvl = (d * 3 + 127) / 255;
+        else if (_dither == DITHER_BAYER) {
+          int l = (d * 48 + (((BAYER[y & 3][x & 3] * 2 + 1) * 255) >> 1)) / (255 * 16);
+          lvl = l > 3 ? 3 : l;
+        } else if (_dither == DITHER_BAYER8) {
+          int b = BAYER[y & 3][x & 3] * 4 + BAYER2[(y >> 2) & 1][(x >> 2) & 1];      // 0..63
+          int l = (d * 192 + (((b * 2 + 1) * 255) >> 1)) / (255 * 64);
+          lvl = l > 3 ? 3 : l;
+        } else {
+          int v = d + cur[x + 2];
+          if (v < 0) v = 0;
+          if (v > 255) v = 255;
+          int l = (v * 3 + 127) / 255;
+          lvl = l > 3 ? 3 : l;
+          int e = v - l * 85;
+          if (_dither == DITHER_FLOYD) {
+            cur[x + 3] += (e * 7) >> 4; n1[x + 1] += (e * 3) >> 4; n1[x + 2] += (e * 5) >> 4; n1[x + 3] += e >> 4;
+          } else if (_dither == DITHER_ATKINSON) {               // 6/8 of the error goes on, 2/8 is dropped: crisper, lighter shadows
+            int q = e >> 3;
+            cur[x + 3] += q; cur[x + 4] += q; n1[x + 1] += q; n1[x + 2] += q; n1[x + 3] += q; n2[x + 2] += q;
+          } else {                                               // Sierra Lite
+            cur[x + 3] += e >> 1; n1[x + 1] += e >> 2; n1[x + 2] += e >> 2;
+          }
+        }
+      }
+      out[y * (OUT_W / 4) + (x >> 2)] |= lvl << (6 - 2 * (x & 3));
+    }
+    int16_t* t = cur; cur = n1; n1 = n2; n2 = t;
+    memset(n2, 0, sizeof(_err[0]));
+  }
+}
+
 CasioJpeg::Result CasioJpeg::decodeScan() {
   Comp* Y = &_c[0];
   int hy = Y->h, vy = Y->v, hm = _hmax, vm = _vmax;
@@ -361,39 +447,11 @@ void CasioJpeg::finish(uint8_t* out) {
   for (int y = 0; y < firstRow; y++) memcpy(&_gray[y * OUT_W], &_gray[firstRow * OUT_W], OUT_W);   // upscaling: fill empty rows
   for (int y = firstRow + 1; y < OUT_H; y++) if (!rowOk[y]) memcpy(&_gray[y * OUT_W], &_gray[(y - 1) * OUT_W], OUT_W);
 
-  memset(out, 0, FRAME_BYTES);
-  static int16_t errA[OUT_W + 2], errB[OUT_W + 2];
-  int16_t *cur = errA, *nxt = errB;
-  memset(errA, 0, sizeof(errA)); memset(errB, 0, sizeof(errB));
-  for (int y = 0; y < OUT_H; y++) {
-    bool inY = y >= _ry0 && y < _ry0 + _rh2;
-    memset(nxt, 0, sizeof(errA));
-    for (int x = 0; x < OUT_W; x++) {
-      uint8_t lvl;
-      if (!inY || x < _rx0 || x >= _rx0 + _rw2) lvl = _bg;
-      else {
-        int d = _invert ? _gray[y * OUT_W + x] : 255 - _gray[y * OUT_W + x];   // darkness 0..255
-        if (_dither == DITHER_NONE) lvl = (d * 3 + 127) / 255;
-        else if (_dither == DITHER_BAYER) {
-          int l = (d * 48 + (((BAYER[y & 3][x & 3] * 2 + 1) * 255) >> 1)) / (255 * 16);
-          lvl = l > 3 ? 3 : l;
-        } else {
-          int v = d + cur[x + 1];
-          if (v < 0) v = 0;
-    if (v > 255) v = 255;
-          int l = (v * 3 + 127) / 255;
-          lvl = l > 3 ? 3 : l;
-          int e = v - l * 85;
-          cur[x + 2] += (e * 7) >> 4; nxt[x] += (e * 3) >> 4; nxt[x + 1] += (e * 5) >> 4; nxt[x + 2] += e >> 4;
-        }
-      }
-      out[y * (OUT_W / 4) + (x >> 2)] |= lvl << (6 - 2 * (x & 3));
-    }
-    int16_t* t = cur; cur = nxt; nxt = t;
-  }
+  postProcess();
+  quantize(out);
 }
-
 CasioJpeg::Result CasioJpeg::decode(const uint8_t* jpg, size_t len, uint8_t* out) {
+  if (_hw) { Result h = hwDecode(jpg, len, out); if (h == OK) return OK; }     // refused / failed: software below
   Result r = parse(jpg, len);
   if (r != OK) return r;
   if (_nf == 3 && (_c[0].h != _hmax || _c[0].v != _vmax)) return ERR_UNSUPPORTED;
@@ -406,3 +464,84 @@ CasioJpeg::Result CasioJpeg::decode(const uint8_t* jpg, size_t len, uint8_t* out
   finish(out);
   return OK;
 }
+
+CasioJpeg::Result CasioJpeg::fromGray(const uint8_t* g, uint16_t w, uint16_t h, size_t stride, uint8_t* out) {
+  if (!g || !out || !w || !h) return ERR_FORMAT;
+  if (stride < w) stride = w;
+  _W = w; _H = h;
+  Result r = setupMaps();                       // sets _shift from the size: for a plain image we never reduce
+  if (r != OK) return r;
+  if (!_acc) { _acc = (uint32_t*)malloc(sizeof(uint32_t) * OUT_W * OUT_H); if (!_acc) return ERR_MEMORY; }
+  memset(_acc, 0, sizeof(uint32_t) * OUT_W * OUT_H);
+  // setupMaps() may have chosen an IDCT reduction (_shift > 0) for big sizes; a plain image is box-averaged by that factor first
+  int sh = _shift, f = 1 << sh;
+  for (int Y = 0; Y < _rh; Y++) {
+    int dy = _ymap[Y];
+    if (dy < 0) continue;
+    uint32_t* row = _acc + dy * OUT_W;
+    for (int X = 0; X < _rw; X++) {
+      int dx = _xmap[X];
+      if (dx < 0) continue;
+      uint32_t sum = 0, cnt = 0;
+      for (int j = 0; j < f; j++) {
+        int yy = Y * f + j; if (yy >= h) break;
+        const uint8_t* p = g + (size_t)yy * stride;
+        for (int i = 0; i < f; i++) { int xx = X * f + i; if (xx >= w) break; sum += p[xx]; cnt++; }
+      }
+      if (cnt) row[dx] += (sum + cnt / 2) / cnt;
+    }
+  }
+  finish(out);
+  return OK;
+}
+
+// ---------------- hardware JPEG decoder (ESP32-P4) ----------------
+#if CASIO_HAS_HW_JPEG
+#include "driver/jpeg_decode.h"
+bool CasioJpeg::useHardware(bool on) {
+  if (!on) { _hw = false; hwFree(); return true; }
+  if (_hwEng) { _hw = true; return true; }
+  jpeg_decode_engine_cfg_t cfg = {};
+  cfg.timeout_ms = 100;
+  jpeg_decoder_handle_t h = nullptr;
+  if (jpeg_new_decoder_engine(&cfg, &h) != ESP_OK || !h) return false;
+  _hwEng = h; _hw = true;
+  return true;
+}
+void CasioJpeg::hwFree() {
+  if (_hwIn) { free(_hwIn); _hwIn = nullptr; _hwInCap = 0; }
+  if (_hwOut) { free(_hwOut); _hwOut = nullptr; _hwOutCap = 0; }
+  if (_hwEng) { jpeg_del_decoder_engine((jpeg_decoder_handle_t)_hwEng); _hwEng = nullptr; }
+}
+CasioJpeg::Result CasioJpeg::hwDecode(const uint8_t* jpg, size_t len, uint8_t* out) {
+  if (!_hwEng) return ERR_UNSUPPORTED;
+  jpeg_decode_picture_info_t info = {};
+  if (jpeg_decoder_get_info(jpg, (uint32_t)len, &info) != ESP_OK) return ERR_FORMAT;
+  if (!info.width || !info.height || info.width > CASIO_JPEG_MAX_DIM * 2u || info.height > CASIO_JPEG_MAX_DIM * 2u) return ERR_SIZE;
+  size_t aw = (info.width + 15) & ~15u, ah = (info.height + 15) & ~15u;     // the engine decodes whole 16x16 MCUs
+  size_t outBytes = aw * ah;
+  jpeg_decode_memory_alloc_cfg_t inCfg = {}, outCfg = {};
+  inCfg.buffer_direction = JPEG_DEC_ALLOC_INPUT_BUFFER;
+  outCfg.buffer_direction = JPEG_DEC_ALLOC_OUTPUT_BUFFER;
+  if (len > _hwInCap) {
+    if (_hwIn) free(_hwIn);
+    size_t got = 0; _hwIn = (uint8_t*)jpeg_alloc_decoder_mem(len + len / 4, &inCfg, &got); _hwInCap = _hwIn ? got : 0;
+    if (!_hwIn) return ERR_MEMORY;
+  }
+  if (outBytes > _hwOutCap) {
+    if (_hwOut) free(_hwOut);
+    size_t got = 0; _hwOut = (uint8_t*)jpeg_alloc_decoder_mem(outBytes, &outCfg, &got); _hwOutCap = _hwOut ? got : 0;
+    if (!_hwOut) return ERR_MEMORY;
+  }
+  memcpy(_hwIn, jpg, len);
+  jpeg_decode_cfg_t dc = {};
+  dc.output_format = JPEG_DECODE_OUT_FORMAT_GRAY;
+  uint32_t used = 0;
+  if (jpeg_decoder_process((jpeg_decoder_handle_t)_hwEng, &dc, _hwIn, (uint32_t)len, _hwOut, (uint32_t)_hwOutCap, &used) != ESP_OK) return ERR_DATA;
+  return fromGray(_hwOut, (uint16_t)info.width, (uint16_t)info.height, aw, out);
+}
+#else
+bool CasioJpeg::useHardware(bool on) { if (!on) _hw = false; return !on; }
+void CasioJpeg::hwFree() {}
+CasioJpeg::Result CasioJpeg::hwDecode(const uint8_t*, size_t, uint8_t*) { return ERR_UNSUPPORTED; }
+#endif

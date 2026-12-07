@@ -3,6 +3,36 @@
 All notable changes. Versions before 1.0.0 were developed without access to the real panel for most of the new
 features; see "Verified vs not verified" in the README.
 
+## 1.6.0
+Aimed at strong chips (ESP32-P4). **No breaking API change:** every 1.5.0 sketch builds as before, and on the ESP32-S3 (the `lite` profile) behaves as before.
+- **Build profiles** (`CasioConfig.h`): the library picks `full` (ESP32-P4) or `lite` (everything else) at compile time; force one with `-DCASIO_PROFILE_FULL` /
+  `-DCASIO_PROFILE_LITE`, override single limits with `-D`. `full`: default SPI 8 MHz, batched transfers, smooth text on, 64 icons, 8 Unicode fonts, WraithUI pools
+  about 5x bigger (200 widgets, 16 KB text, 32 KB canvas pool, 64 queued events, ...), JPEG up to 2048 px after the IDCT reduction, 1 KB stream chunks.
+- **Faster display:** batched SPI (`setBlockWrite`, default on for `full`): one SPI transaction per flush and one chip-select window per run instead of one per byte
+  (measured on the host model: 964 -> 10 chip-select windows for a 100x30 rectangle); unchanged pages are skipped with one `memcmp`. **`setAsync(true)`**: a
+  background task (FreeRTOS, or `std::thread` in the host tests) diffs and sends the frame while you draw the next one; `waitDisplay()`, `lastFlushUs()`, `bytesSent()`.
+  **`blitFrame2bpp()`**: fast copy of a 192x63 2bpp frame (used by `CasioMjpegPlayer` and `CasioC2vPlayer`).
+- **Video:** the MJPEG splitter copies entropy-coded data in bulk (`memchr`) instead of byte by byte; **`CasioJpeg::useHardware(true)`** uses the P4 hardware JPEG
+  engine (gray output) with automatic fallback to the software decoder; **`CasioJpeg::fromGray()`** resizes and dithers any 8-bit luma image (camera Y plane ...).
+- **Picture quality:** new dithers `DITHER_BAYER8`, `DITHER_ATKINSON`, `DITHER_SIERRA`; `setSharpen()` (unsharp mask) and `setAutoLevel()` (per-frame range stretch with
+  smoothing for video). **Anti-aliased drawing:** `blendPixel`, `drawLineAA`, `drawCircleAA`, `fillCircleAA` (fractional coordinates). **Smooth text:** `setTextSmooth()`
+  scales the 5x7 font and 1-bit Unicode fonts with grayscale edges for sizes >= 2.
+- **Smarter icon row:** `iconDefine("FIX", x0, x1)` / `iconOn("FIX")` / `iconId`, `iconToggle`, `iconIsOn`, `iconBlink` + `iconUpdate(millis())`, `iconLevel` (bars),
+  `iconMapSave` / `iconMapLoad` (keep the column map from IconSweep as text).
+- New example `P4Speed`; `docs/PERFORMANCE.md`; ESP-IDF component adds `esp_driver_jpeg` on the P4.
+- Tests: `extras/host_test/v160_test.cpp` (both profiles, ThreadSanitizer clean), `hwjpeg_test.cpp` (hardware JPEG glue against a mock), FreeRTOS task / semaphore mock for
+  `idf_shim_test`. **Not verified on real hardware:** the 8 MHz SPI default, the background task on a P4, the hardware JPEG engine (written from the IDF 5.4 API
+  and tested only against a mock), and how the smooth text and the new dithers look on the real panel.
+
+## 1.5.0
+- **ESP-IDF support** (`CMakeLists.txt`, `idf/`, `docs/IDF.md`): the library builds as a component of a plain ESP-IDF 5.x project, no Arduino core. A small
+  compatibility layer on the IDF drivers (`idf/compat`: `pinMode`, `digitalWrite`, `delay`, `millis`, `micros`, `SPIClass` over `spi_master` with DMA chunks, `Print`,
+  `Stream`, `Serial` on the IDF console, `PROGMEM`) leaves the library sources untouched. `idf/example` runs any of the Arduino sketches with
+  `idf.py -p COM5 build flash monitor` (`CasioArduinoMain.h` supplies `app_main()`); 16 of the 20 sketches build unchanged (not: `MjpegPlayer`, `C2vPlayer`,
+  `ConsoleDemo`, `Fonts`). New host check `extras/idf_shim_test.cpp` with `extras/idf_mock/` (a model of the IDF calls and of the ST75256 RAM).
+  Verified on a PC only; a real IDF build and flash is still to be confirmed.
+- Everything of 1.4.0 below (WraithUI 3, the merged calculator line).
+
 ## 1.4.0
 - **WraithUI 3** (source compatible: the tests of WraithUI 1 and 2 pass unchanged). New widgets: **scale** (ruler with ticks, labels, pointer),
   **calendar** (month view, marks, today), **menu** (sub menus), **iconGrid** (launcher grid with icons + labels), **canvas** (bounds-checked 2-bit surface

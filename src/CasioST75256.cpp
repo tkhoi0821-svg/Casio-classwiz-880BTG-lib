@@ -37,11 +37,18 @@ CasioST75256::CasioST75256(int8_t cs, int8_t a0, int8_t rst, int8_t sck, int8_t 
     : _cs(cs), _a0(a0), _rst(rst), _sck(sck), _sda(sda), _spi(spi) {
   memset(fb, 0, sizeof(fb));
   memset(sent, 0, sizeof(sent));
-  for (uint8_t i = 0; i < MAX_ICONS; i++) { _iconX0[i] = -1; _iconX1[i] = -1; }
+  memset(snap, 0, sizeof(snap));
+  for (uint8_t i = 0; i < MAX_ICONS; i++) { _iconX0[i] = -1; _iconX1[i] = -1; _iconName[i][0] = 0; _blinkPeriod[i] = 0; _blinkDuty[i] = 50; _blinkLast[i] = false; }
 }
+
+CasioST75256::~CasioST75256() { asyncStop(); }
 
 // ---------------- low level ----------------
 void CasioST75256::tx(uint8_t b, bool data) {
+  if (_as) waitDisplay();
+  txRaw(b, data);
+}
+void CasioST75256::txRaw(uint8_t b, bool data) {
   digitalWrite(_a0, (data ^ _a0Inv) ? HIGH : LOW);   // A0 high = data, low = command
   digitalWrite(_cs, LOW);
   _spi->beginTransaction(SPISettings(_hz, MSBFIRST, SPI_MODE0));
@@ -87,6 +94,8 @@ void CasioST75256::initSequence() {
 }
 
 bool CasioST75256::begin(uint32_t spiHz, bool clearScreen) {
+  asyncStop();               // begin() may be called again: stop a running display task first
+  _bytesSent = 0;
   _hz = spiHz;
   pinMode(_a0, OUTPUT);
   pinMode(_rst, OUTPUT);
@@ -115,55 +124,213 @@ void CasioST75256::setVop(uint16_t vop) {
   writeCommand(0x81); writeData(vop & 0x3F); writeData((vop >> 6) & 0x07);
 }
 
-// Send columns c0..c1 (inclusive) of one page, then remember them as "on the LCD".
-void CasioST75256::sendRun(uint8_t page, int16_t c0, int16_t c1) {
-  writeCommand(0x75); writeData(page); writeData(page);
-  writeCommand(0x15); writeData(_xOff + c0); writeData(_xOff + c1);
-  writeCommand(0x5C);
-  const uint8_t* src = &fb[page][c0];
-  int16_t n = c1 - c0 + 1;
-  if (_block) {
-    digitalWrite(_a0, _a0Inv ? LOW : HIGH);
-    digitalWrite(_cs, LOW);
-    _spi->beginTransaction(SPISettings(_hz, MSBFIRST, SPI_MODE0));
+// ---------------- panel output ----------------
+void CasioST75256::bw(bool data, const uint8_t* p, size_t n) {
+  digitalWrite(_a0, (data ^ _a0Inv) ? HIGH : LOW);   // A0 high = data, low = command
 #if defined(ARDUINO_ARCH_ESP32) || defined(ARDUINO_ARCH_ESP8266)
-    _spi->writeBytes(src, n);
+  _spi->writeBytes(p, (uint32_t)n);
 #else
-    for (int16_t i = 0; i < n; i++) _spi->transfer(src[i]);
+  for (size_t i = 0; i < n; i++) _spi->transfer(p[i]);
 #endif
-    _spi->endTransaction();
-    digitalWrite(_cs, HIGH);
-  } else {
-    for (int16_t i = 0; i < n; i++) writeData(src[i]);
-  }
-  memcpy(&sent[page][c0], src, n);
+}
+// one command with CS held low (block mode, inside an open transaction)
+void CasioST75256::blockCmd(uint8_t c) {
+  digitalWrite(_cs, LOW); bw(false, &c, 1); digitalWrite(_cs, HIGH);
 }
 
-void CasioST75256::display(bool all) {
-  const int16_t GAP = 6;   // merge runs closer than this: cheaper than re-sending 3 commands
-  if (all || _forceAll) {
-    writeCommand(0x30);
-    for (uint8_t p = 0; p < 16; p++) sendRun(p, 0, WIDTH - 1);
-    _forceAll = false;
-    return;
+// Send columns c0..c1 (inclusive) of one page from `src`, then remember them as "on the LCD".
+void CasioST75256::sendRun(const uint8_t (*src)[WIDTH], uint8_t page, int16_t c0, int16_t c1) {
+  int16_t n = c1 - c0 + 1;
+  const uint8_t* d = &src[page][c0];
+  if (_block) {
+    // 1.6.0: the whole run inside one chip-select window; only A0 changes between command and data bytes
+    const uint8_t c75 = 0x75, c15 = 0x15, c5c = 0x5C;
+    const uint8_t pg[2] = {page, page};
+    const uint8_t col[2] = {(uint8_t)(_xOff + c0), (uint8_t)(_xOff + c1)};
+    digitalWrite(_cs, LOW);
+    bw(false, &c75, 1); bw(true, pg, 2);
+    bw(false, &c15, 1); bw(true, col, 2);
+    bw(false, &c5c, 1); bw(true, d, (size_t)n);
+    digitalWrite(_cs, HIGH);
+  } else {
+    txRaw(0x75, false); txRaw(page, true); txRaw(page, true);
+    txRaw(0x15, false); txRaw(_xOff + c0, true); txRaw(_xOff + c1, true);
+    txRaw(0x5C, false);
+    for (int16_t i = 0; i < n; i++) txRaw(d[i], true);
   }
+  memcpy(&sent[page][c0], d, n);
+  _bytesSent += n;
+}
+
+void CasioST75256::flushFrom(const uint8_t (*src)[WIDTH], bool all) {
+  const int16_t GAP = 6;   // merge runs closer than this: cheaper than re-sending 3 commands
+  uint32_t t0 = micros();
+  if (_block) _spi->beginTransaction(SPISettings(_hz, MSBFIRST, SPI_MODE0));
   bool started = false;
   for (uint8_t p = 0; p < 16; p++) {
+    if (all) {
+      if (!started) { if (_block) blockCmd(0x30); else txRaw(0x30, false); started = true; }
+      sendRun(src, p, 0, WIDTH - 1);
+      continue;
+    }
+    if (!memcmp(src[p], sent[p], WIDTH)) continue;            // page unchanged
     int16_t x = 0;
     while (x < WIDTH) {
-      if (fb[p][x] == sent[p][x]) { x++; continue; }
+      if (src[p][x] == sent[p][x]) { x++; continue; }
       int16_t start = x, last = x;
       x++;
       while (x < WIDTH && x - last <= GAP) {
-        if (fb[p][x] != sent[p][x]) last = x;
+        if (src[p][x] != sent[p][x]) last = x;
         x++;
       }
-      if (!started) { writeCommand(0x30); started = true; }
-      sendRun(p, start, last);
+      if (!started) { if (_block) blockCmd(0x30); else txRaw(0x30, false); started = true; }
+      sendRun(src, p, start, last);
       x = last + 1;
     }
   }
+  if (_block) _spi->endTransaction();
+  _flushUs = micros() - t0;
 }
+
+void CasioST75256::display(bool all) {
+  bool force = all || _forceAll;
+  _forceAll = false;
+  if (_as) {                                   // hand a copy to the display task and return
+    asyncAcquire();                            // waits for the previous frame
+    memcpy(snap, fb, sizeof(fb));
+    _snapAll = force;
+    asyncKick();
+    return;
+  }
+  flushFrom(fb, force);
+}
+
+void CasioST75256::blitFrame2bpp(const uint8_t* f) {
+  if (!f) return;
+  bool plain = _rot == 0 && !_invertColors && _clip[0] <= 0 && _clip[1] <= 0 && _clip[2] >= WIDTH - 1 && _clip[3] >= HEIGHT - 1;
+  if (!plain) { drawBitmap2bpp(0, 0, f, WIDTH, HEIGHT); return; }
+  for (int16_t y = 0; y < HEIGHT; y++) {
+    int16_t py = _mirrorY ? HEIGHT - 1 - y : y;
+    uint8_t* rowPage = &fb[py >> 2][0];
+    uint8_t sh = (3 - (py & 3)) * 2, keep = (uint8_t)~(3 << sh);
+    const uint8_t* src = f + (size_t)y * (WIDTH / 4);
+    for (int16_t bx = 0; bx < WIDTH / 4; bx++) {
+      uint8_t b = pgm_read_byte(&src[bx]);
+      for (int8_t k = 0; k < 4; k++) {
+        int16_t px = bx * 4 + k;
+        if (_mirrorX) px = WIDTH - 1 - px;
+        rowPage[px] = (rowPage[px] & keep) | (uint8_t)(((b >> (6 - 2 * k)) & 3) << sh);
+      }
+    }
+  }
+}
+
+// ---------------- background display task ----------------
+#if CASIO_HAS_ASYNC
+#ifdef CASIO_HOST_ASYNC
+#include <thread>
+#include <mutex>
+#include <condition_variable>
+struct CasioST75256::AsyncState {
+  std::thread th; std::mutex m; std::condition_variable cv;
+  bool pending = false, quit = false, busy = false;
+};
+bool CasioST75256::setAsync(bool on, int8_t, uint8_t, uint16_t) {
+  if (on == (_as != nullptr)) return true;
+  if (!on) { asyncStop(); return true; }
+  _as = new AsyncState;
+  _as->th = std::thread([this] { asyncLoop(); });
+  return true;
+}
+void CasioST75256::waitDisplay() {
+  if (!_as) return;
+  std::unique_lock<std::mutex> l(_as->m);
+  _as->cv.wait(l, [&] { return !_as->pending && !_as->busy; });
+}
+void CasioST75256::asyncAcquire() { waitDisplay(); }
+void CasioST75256::asyncKick() { { std::lock_guard<std::mutex> l(_as->m); _as->pending = true; } _as->cv.notify_all(); }
+void CasioST75256::asyncLoop() {
+  AsyncState* a = _as;
+  for (;;) {
+    std::unique_lock<std::mutex> l(a->m);
+    a->cv.wait(l, [&] { return a->pending || a->quit; });
+    if (a->quit && !a->pending) return;
+    a->pending = false; a->busy = true;
+    l.unlock();
+    flushFrom(snap, _snapAll);
+    l.lock(); a->busy = false; a->cv.notify_all();
+  }
+}
+void CasioST75256::asyncStop() {
+  if (!_as) return;
+  waitDisplay();
+  { std::lock_guard<std::mutex> l(_as->m); _as->quit = true; }
+  _as->cv.notify_all();
+  _as->th.join();
+  AsyncState* a = _as; _as = nullptr; delete a;
+}
+#else   // FreeRTOS (Arduino-ESP32 or ESP-IDF)
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+#include "freertos/semphr.h"
+struct CasioST75256::AsyncState {
+  TaskHandle_t task = nullptr; SemaphoreHandle_t idle = nullptr, done = nullptr; volatile bool quit = false;
+};
+void CasioST75256::asyncEntry(void* self) {
+  CasioST75256* d = (CasioST75256*)self;
+  d->asyncLoop();
+  xSemaphoreGive(d->_as->done);          // asyncStop() waits for this, then the task ends itself
+  vTaskDelete(nullptr);
+}
+bool CasioST75256::setAsync(bool on, int8_t core, uint8_t prio, uint16_t stack) {
+  if (on == (_as != nullptr)) return true;
+  if (!on) { asyncStop(); return true; }
+  AsyncState* a = new AsyncState;
+  if (!a) return false;
+  a->idle = xSemaphoreCreateBinary(); a->done = xSemaphoreCreateBinary();
+  if (!a->idle || !a->done) { if (a->idle) vSemaphoreDelete(a->idle); if (a->done) vSemaphoreDelete(a->done); delete a; return false; }
+  xSemaphoreGive(a->idle);
+  _as = a;
+  BaseType_t ok = xTaskCreatePinnedToCore(asyncEntry, "casio_lcd", stack, this, prio, &a->task, core < 0 ? tskNO_AFFINITY : core);
+  if (ok != pdPASS) { _as = nullptr; vSemaphoreDelete(a->idle); vSemaphoreDelete(a->done); delete a; return false; }
+  return true;
+}
+void CasioST75256::asyncAcquire() { xSemaphoreTake(_as->idle, portMAX_DELAY); }     // held until the task gives it back
+void CasioST75256::waitDisplay() {
+  if (!_as) return;
+  xSemaphoreTake(_as->idle, portMAX_DELAY); xSemaphoreGive(_as->idle);
+}
+void CasioST75256::asyncKick() { xTaskNotifyGive(_as->task); }
+void CasioST75256::asyncLoop() {
+  AsyncState* a = _as;
+  for (;;) {
+    ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+    if (a->quit) return;
+    flushFrom(snap, _snapAll);
+    xSemaphoreGive(a->idle);
+  }
+}
+void CasioST75256::asyncStop() {
+  if (!_as) return;
+  AsyncState* a = _as;
+  waitDisplay();
+  a->quit = true;
+  xTaskNotifyGive(a->task);
+  xSemaphoreTake(a->done, portMAX_DELAY);
+  _as = nullptr;
+  vSemaphoreDelete(a->idle); vSemaphoreDelete(a->done);
+  delete a;
+}
+#endif
+#else   // no background task on this platform: everything stays synchronous
+bool CasioST75256::setAsync(bool, int8_t, uint8_t, uint16_t) { return false; }
+void CasioST75256::waitDisplay() {}
+void CasioST75256::asyncAcquire() {}
+void CasioST75256::asyncKick() {}
+void CasioST75256::asyncLoop() {}
+void CasioST75256::asyncStop() {}
+void CasioST75256::asyncEntry(void*) {}
+#endif
 
 // ---------------- framebuffer ----------------
 void CasioST75256::setRam(int16_t col, int16_t row, uint8_t c) {
@@ -454,6 +621,13 @@ void CasioST75256::drawChar(int16_t x, int16_t y, char c, uint8_t fg, int16_t bg
   }
   if (c < 32 || c > 126) c = '?';
   const uint8_t* g = &FONT5X7[(c - 32) * 5];
+  if (_smooth && size >= 2) {                      // 1.6.0: scaled with smoothed edges
+    uint8_t m[5 * 8];
+    for (int8_t i = 0; i < 5; i++) { uint8_t col = pgm_read_byte(&g[i]); for (int8_t j = 0; j < 8; j++) m[j * 5 + i] = (col >> j) & 1; }
+    if (bg >= 0) fillRect(x, y, 6 * size, 8 * size, (uint8_t)bg);
+    drawMaskSmooth(x, y, m, 5, 8, size, fg);
+    return;
+  }
   for (int8_t i = 0; i < 5; i++) {
     uint8_t col = pgm_read_byte(&g[i]);
     for (int8_t j = 0; j < 8; j++) {
@@ -810,7 +984,7 @@ void CasioST75256::printCursed(const char* s, uint8_t intensity) {
 
 // ---------------- Unicode fonts (v0.6.0) ----------------
 bool CasioST75256::addUFont(const UFont* f) {
-  if (!f || _nU >= 4) return false;
+  if (!f || _nU >= CASIO_MAX_UFONTS) return false;
   _uf[_nU++] = f;
   return true;
 }
@@ -847,6 +1021,14 @@ void CasioST75256::drawUGlyph(int16_t x, int16_t y, const UFont* f, const UGlyph
     return;
   }
   int16_t bpr = (g->w + 7) / 8;
+  if (_smooth && size >= 2 && g->w <= 48 && f->height <= 48) {      // 1.6.0: scaled with smoothed edges
+    uint8_t m[48 * 48];
+    for (int16_t j = 0; j < f->height; j++)
+      for (int16_t i = 0; i < g->w; i++) m[j * g->w + i] = (bm[j * bpr + i / 8] >> (7 - (i & 7))) & 1;
+    if (bg >= 0 && !mark) fillRect(x, y, (g->adv ? g->adv : g->w) * size, f->height * size, (uint8_t)bg);
+    drawMaskSmooth(x, y, m, g->w, f->height, size, fg);
+    return;
+  }
   for (int16_t j = 0; j < f->height; j++)
     for (int16_t i = 0; i < g->w; i++) {
       if (bm[j * bpr + i / 8] & (0x80 >> (i & 7))) fillRect(x + i * size, y + j * size, size, size, fg);
@@ -1032,4 +1214,183 @@ void CasioST75256::dumpFrame(Print& out, bool icons) {
   out.print("CASIO-SHOT-END ");
   for (int i = 28; i >= 0; i -= 4) out.write(HEX[(crc >> i) & 15]);
   out.write('\n');
+}
+
+
+// ---------------- v1.6.0: anti-aliasing and smooth scaling ----------------
+void CasioST75256::blendPixel(int16_t x, int16_t y, uint8_t color, uint8_t cov) {
+  if (!cov) return;
+  if (x < 0 || x >= width() || y < 0 || y >= height()) return;
+  if (cov == 255) { put(x, y, color & 3); return; }
+  if (x < _clip[0] || x > _clip[2] || y < _clip[1] || y > _clip[3]) return;
+  int base = getPixel(x, y);
+  int diff = (int)(color & 3) - base;
+  int res = base + (diff * (int)cov + (diff >= 0 ? 127 : -127)) / 255;
+  put(x, y, (uint8_t)(res < 0 ? 0 : res > 3 ? 3 : res));
+}
+
+void CasioST75256::drawLineAA(float x0, float y0, float x1, float y1, uint8_t color) {
+  bool steep = fabsf(y1 - y0) > fabsf(x1 - x0);
+  if (steep) { float t = x0; x0 = y0; y0 = t; t = x1; x1 = y1; y1 = t; }
+  if (x0 > x1) { float t = x0; x0 = x1; x1 = t; t = y0; y0 = y1; y1 = t; }
+  float dx = x1 - x0, dy = y1 - y0, g = dx < 1e-6f ? 1.0f : dy / dx;
+  auto fpart = [](float v) { return v - floorf(v); };
+  auto plot = [&](int xx, int yy, float c) {
+    if (c <= 0) return;
+    if (c > 1) c = 1;
+    uint8_t cv = (uint8_t)(c * 255.0f + 0.5f);
+    if (steep) blendPixel((int16_t)yy, (int16_t)xx, color, cv); else blendPixel((int16_t)xx, (int16_t)yy, color, cv);
+  };
+  float xend = roundf(x0), yend = y0 + g * (xend - x0), xgap = 1.0f - fpart(x0 + 0.5f);
+  int xp1 = (int)xend, yp1 = (int)floorf(yend);
+  plot(xp1, yp1, (1.0f - fpart(yend)) * xgap); plot(xp1, yp1 + 1, fpart(yend) * xgap);
+  float inter = yend + g;
+  xend = roundf(x1); yend = y1 + g * (xend - x1); xgap = fpart(x1 + 0.5f);
+  int xp2 = (int)xend, yp2 = (int)floorf(yend);
+  plot(xp2, yp2, (1.0f - fpart(yend)) * xgap); plot(xp2, yp2 + 1, fpart(yend) * xgap);
+  for (int x = xp1 + 1; x < xp2; x++) {
+    plot(x, (int)floorf(inter), 1.0f - fpart(inter)); plot(x, (int)floorf(inter) + 1, fpart(inter));
+    inter += g;
+  }
+}
+
+void CasioST75256::drawCircleAA(float cx, float cy, float r, uint8_t color) {
+  if (r < 0) return;
+  int y0 = (int)floorf(cy - r - 1), y1 = (int)ceilf(cy + r + 1);
+  for (int y = y0; y <= y1; y++) {
+    float dy = (float)y - cy, lo = r - 1, hi = r + 1;
+    float outer2 = hi * hi - dy * dy;
+    if (outer2 <= 0) continue;
+    float xo = sqrtf(outer2), xi = (lo > 0 && lo * lo > dy * dy) ? sqrtf(lo * lo - dy * dy) : 0;
+    for (int side = 0; side < 2; side++) {
+      int a = (int)floorf(side ? cx - xo : cx + xi), b = (int)ceilf(side ? cx - xi : cx + xo);
+      for (int x = a; x <= b; x++) {
+        float dxx = (float)x - cx, d = sqrtf(dxx * dxx + dy * dy), c = 1.0f - fabsf(d - r);
+        if (c > 0) blendPixel((int16_t)x, (int16_t)y, color, (uint8_t)(c * 255.0f + 0.5f));
+      }
+    }
+  }
+}
+
+void CasioST75256::fillCircleAA(float cx, float cy, float r, uint8_t color) {
+  if (r < 0) return;
+  int y0 = (int)floorf(cy - r - 1), y1 = (int)ceilf(cy + r + 1);
+  for (int y = y0; y <= y1; y++) {
+    float dy = (float)y - cy, o2 = (r + 0.5f) * (r + 0.5f) - dy * dy;
+    if (o2 <= 0) continue;
+    float xo = sqrtf(o2), in2 = (r - 0.5f) * (r - 0.5f) - dy * dy;
+    int inner = in2 > 0 ? (int)floorf(sqrtf(in2)) : -1;          // pixels with |x - cx| <= inner are fully covered
+    int xl = (int)floorf(cx - xo) - 1, xr = (int)ceilf(cx + xo) + 1;
+    int ci = (int)floorf(cx + 0.5f);
+    if (inner >= 0) drawFastHLine((int16_t)(ci - inner), (int16_t)y, (int16_t)(2 * inner + 1), color);
+    for (int x = xl; x <= xr; x++) {
+      if (inner >= 0 && x >= ci - inner && x <= ci + inner) continue;
+      float dxx = (float)x - cx, d = sqrtf(dxx * dxx + dy * dy), c = r + 0.5f - d;
+      if (c <= 0) continue;
+      if (c > 1) c = 1;
+      blendPixel((int16_t)x, (int16_t)y, color, (uint8_t)(c * 255.0f + 0.5f));
+    }
+  }
+}
+
+// Scale a 0/1 mask (mw x mh, row major) by an integer factor with smoothed edges: bilinear sample of the mask, then a steeper curve so
+// strokes stay solid and only the stair-step corners turn gray.
+void CasioST75256::drawMaskSmooth(int16_t x, int16_t y, const uint8_t* m, int16_t mw, int16_t mh, uint8_t size, uint8_t fg) {
+  int16_t tw = mw * size, th = mh * size;
+  for (int16_t ty = 0; ty < th; ty++) {
+    float sy = ((float)ty + 0.5f) / size - 0.5f;
+    int iy = (int)floorf(sy); float fy = sy - iy;
+    for (int16_t tx = 0; tx < tw; tx++) {
+      float sx = ((float)tx + 0.5f) / size - 0.5f;
+      int ix = (int)floorf(sx); float fx = sx - ix;
+      auto at = [&](int xx, int yy) -> float { return (xx < 0 || yy < 0 || xx >= mw || yy >= mh) ? 0.0f : (float)m[yy * mw + xx]; };
+      float c = at(ix, iy) * (1 - fx) * (1 - fy) + at(ix + 1, iy) * fx * (1 - fy) + at(ix, iy + 1) * (1 - fx) * fy + at(ix + 1, iy + 1) * fx * fy;
+      c = (c - 0.25f) * 2.0f;
+      if (c <= 0) continue;
+      if (c > 1) c = 1;
+      blendPixel(x + tx, y + ty, fg, (uint8_t)(c * 255.0f + 0.5f));
+    }
+  }
+}
+
+// ---------------- v1.6.0: smarter icon row ----------------
+int8_t CasioST75256::iconId(const char* name) const {
+  if (!name) return -1;
+  for (uint8_t i = 0; i < MAX_ICONS; i++) if (_iconName[i][0] && !strncmp(_iconName[i], name, 7)) return (int8_t)i;
+  return -1;
+}
+int8_t CasioST75256::iconDefine(const char* name, int16_t x0, int16_t x1) {
+  if (!name || !name[0]) return -1;
+  int8_t id = iconId(name);
+  if (id < 0) for (uint8_t i = 0; i < MAX_ICONS; i++) if (_iconX0[i] < 0 && !_iconName[i][0]) { id = (int8_t)i; break; }
+  if (id < 0) return -1;
+  strncpy(_iconName[id], name, 7); _iconName[id][7] = 0;
+  _iconX0[id] = x0; _iconX1[id] = x1;
+  return id;
+}
+bool CasioST75256::iconIsOn(uint8_t id) const {
+  if (id >= MAX_ICONS || _iconX0[id] < 0) return false;
+  int16_t x = _iconX0[id] < _iconX1[id] ? _iconX0[id] : _iconX1[id];
+  if (x < 0 || x >= WIDTH) return false;
+  return ((fb[15][_mirrorX ? (WIDTH - 1 - x) : x]) & 3) != 0;
+}
+void CasioST75256::iconToggle(uint8_t id) { icon(id, !iconIsOn(id)); }
+void CasioST75256::iconBlink(uint8_t id, uint16_t periodMs, uint8_t duty, bool onWhenStopped) {
+  if (id >= MAX_ICONS || _iconX0[id] < 0) return;
+  if (!periodMs) { _blinkPeriod[id] = 0; icon(id, onWhenStopped); return; }
+  _blinkPeriod[id] = periodMs; _blinkDuty[id] = duty > 100 ? 100 : duty; _blinkAny = true;
+  _blinkLast[id] = !iconIsOn(id);       // force the first update to write
+}
+bool CasioST75256::iconUpdate(uint32_t now) {
+  if (!_blinkAny) return false;
+  bool changed = false, any = false;
+  for (uint8_t i = 0; i < MAX_ICONS; i++) {
+    if (!_blinkPeriod[i]) continue;
+    any = true;
+    bool on = (now % _blinkPeriod[i]) * 100 < (uint32_t)_blinkDuty[i] * _blinkPeriod[i];
+    if (on != _blinkLast[i] || on != iconIsOn(i)) { icon(i, on); _blinkLast[i] = on; changed = true; }
+  }
+  _blinkAny = any;
+  return changed;
+}
+void CasioST75256::iconLevel(uint8_t firstId, uint8_t count, uint8_t level) {
+  for (uint8_t k = 0; k < count; k++) if (firstId + k < MAX_ICONS) icon(firstId + k, k < level);
+}
+size_t CasioST75256::iconMapSave(char* out, size_t cap) const {
+  size_t n = 0;
+  for (uint8_t i = 0; i < MAX_ICONS; i++) {
+    if (_iconX0[i] < 0) continue;
+    char tmp[32];
+    int l = _iconName[i][0] ? snprintf(tmp, sizeof(tmp), "%s=%d-%d", _iconName[i], _iconX0[i], _iconX1[i])
+                            : snprintf(tmp, sizeof(tmp), "#%u=%d-%d", (unsigned)i, _iconX0[i], _iconX1[i]);
+    if (l <= 0) continue;
+    if (n + l + 2 > cap) { if (cap) out[0] = 0; return 0; }
+    if (n) out[n++] = ';';
+    memcpy(out + n, tmp, l); n += l;
+  }
+  if (cap) out[n] = 0;
+  return n;
+}
+uint8_t CasioST75256::iconMapLoad(const char* t) {
+  uint8_t cnt = 0;
+  while (t && *t) {
+    while (*t == ' ' || *t == ';' || *t == '\n' || *t == '\r') t++;
+    if (!*t) break;
+    char key[8]; uint8_t k = 0;
+    const char* q = t;
+    while (*q && *q != '=' && *q != ';') { if (k < 7) key[k++] = *q; q++; }
+    key[k] = 0;
+    if (*q != '=') { while (*q && *q != ';') q++; t = q; continue; }
+    q++;
+    char* e1; long a = strtol(q, &e1, 10);
+    if (e1 == q || *e1 != '-') { while (*q && *q != ';') q++; t = q; continue; }
+    char* e2; long b = strtol(e1 + 1, &e2, 10);
+    if (e2 == e1 + 1) { while (*q && *q != ';') q++; t = q; continue; }
+    if (key[0] == '#') {
+      long id = strtol(key + 1, nullptr, 10);
+      if (id >= 0 && id < MAX_ICONS) { _iconX0[id] = (int16_t)a; _iconX1[id] = (int16_t)b; cnt++; }
+    } else if (iconDefine(key, (int16_t)a, (int16_t)b) >= 0) cnt++;
+    t = e2;
+  }
+  return cnt;
 }

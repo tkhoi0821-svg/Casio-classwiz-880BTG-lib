@@ -55,6 +55,18 @@ bool CasioMjpegReader::poll(size_t* len) {
       _cn = n; _ci = 0;
     }
     while (_ci < _cn) {
+      if (_st == S_ENT && _pos < _cap) {              // 1.6.0: entropy-coded data is most of a frame; copy it up to the next 0xFF in one go
+        const uint8_t* ff = (const uint8_t*)memchr(_chunk + _ci, 0xFF, _cn - _ci);
+        size_t n = ff ? (size_t)(ff - (_chunk + _ci)) : (size_t)(_cn - _ci);
+        if (n) {
+          if (_pos + n > _cap) {                     // does not fit: same as the byte-wise path (consume up to the limit, drop, go on)
+            _ci += (uint16_t)(_cap - _pos) + 1; if (_ci > _cn) _ci = _cn;
+            drop(); continue;
+          }
+          memcpy(_buf + _pos, _chunk + _ci, n); _pos += n; _ci += n;
+          continue;
+        }
+      }
       if (feed(_chunk[_ci++])) { *len = _pos; _pos = 0; return true; }
     }
   }
@@ -72,7 +84,7 @@ bool CasioMjpegPlayer::update(uint32_t now) {
     _lastRes = (int8_t)_jpg.decode(_reader.buffer(), len, _out);
     _lastMs = millis() - t0;
     if (_lastRes != CasioJpeg::OK) { _errors++; return false; }
-    _lcd.drawBitmap2bpp(0, 0, _out, CasioJpeg::OUT_W, CasioJpeg::OUT_H);
+    _lcd.blitFrame2bpp(_out);
     _lcd.display();
     _shown++;
     _due = (_due ? _due : now) + _period;

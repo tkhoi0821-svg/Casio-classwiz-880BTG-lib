@@ -71,7 +71,7 @@ bool CasioC2vPlayer::update(uint32_t now) {
         if (_period && _due && (int32_t)(now - _due) > (int32_t)_period) {   // more than a frame late: keep the state, skip drawing
           _due += _period; _skipped++; break;
         }
-        _lcd.drawBitmap2bpp(0, 0, _cur, 192, 63);
+        _lcd.blitFrame2bpp(_cur);
         _lcd.display();
         _shown++;
         _due = (_due ? _due : now) + _period;

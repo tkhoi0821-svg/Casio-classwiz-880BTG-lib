@@ -6,6 +6,7 @@
 #include <Arduino.h>
 #include "CasioST75256.h"
 #include "CasioJpeg.h"
+#include "CasioConfig.h"
 
 class CasioMjpegReader {
  public:
@@ -23,7 +24,7 @@ class CasioMjpegReader {
   bool feed(uint8_t b);
   void drop() { _st = S_SOI0; _pos = 0; _dropped++; }
   Stream& _s; uint8_t* _buf; size_t _cap, _pos = 0;
-  uint8_t _chunk[128]; uint8_t _ci = 0, _cn = 0;
+  uint8_t _chunk[CASIO_MJPEG_CHUNK]; uint16_t _ci = 0, _cn = 0;
   St _st = S_SOI0; uint8_t _m = 0; uint16_t _len = 0, _skip = 0;
   uint32_t _dropped = 0, _frames = 0;
 };

@@ -7,14 +7,15 @@
 //   * 4-gray mode, 2 bits per pixel, 4 vertical pixels per byte
 //   * SPI mode 0, A0 low = command, A0 high = data
 #pragma once
-#define CASIO_ST75256_VERSION       "1.4.0"
+#define CASIO_ST75256_VERSION       "1.6.0"
 #define CASIO_ST75256_VERSION_MAJOR 1
-#define CASIO_ST75256_VERSION_MINOR 4
+#define CASIO_ST75256_VERSION_MINOR 6
 #define CASIO_ST75256_VERSION_PATCH 0
 #include <Arduino.h>
 #include <SPI.h>
 #include <Print.h>
 #include <stdarg.h>
+#include "CasioConfig.h"
 #include "gfxfont.h"
 #include "CasioUFont.h"
 
@@ -27,14 +28,30 @@ class CasioST75256 : public Print {
   // sck/sda are only used on ESP32 (custom SPI pins). On other boards use the default SPI pins.
   CasioST75256(int8_t cs, int8_t a0, int8_t rst,
                int8_t sck = -1, int8_t sda = -1, SPIClass* spi = &SPI);
+  ~CasioST75256();
 
   // Reset, init, clear, display ON. Call after setMirror()/setColumnOffset() if you change them.
-  bool begin(uint32_t spiHz = 1000000, bool clearScreen = true);
+  // spiHz default: 1 MHz on the lite profile, 8 MHz on the full profile (CASIO_DEFAULT_SPI_HZ, see CasioConfig.h).
+  bool begin(uint32_t spiHz = CASIO_DEFAULT_SPI_HZ, bool clearScreen = true);
 
   // Send the framebuffer to the LCD. v0.3.0+: the buffer is diffed against what was last sent,
   // and only the changed column runs of each page are transmitted (pass true to force a full refresh).
   void display(bool all = false);
   void markAllDirty() { _forceAll = true; }
+  // ---- v1.6.0: faster output ----
+  // Background display task (ESP32 family, FreeRTOS). With it on, display() copies the framebuffer (3 KB) and returns at once;
+  // a task diffs and sends it over SPI while your code draws the next frame. display() waits only if the previous frame is still
+  // being sent. Every other call that talks to the panel (setVop, displayOn, sleep, ...) waits for the task first.
+  // Use it from ONE thread (the one that draws). core -1 = any core. Returns false when not supported / out of memory.
+  bool setAsync(bool on, int8_t core = -1, uint8_t priority = 2, uint16_t stackBytes = 3072);
+  bool asyncEnabled() const { return _as != nullptr; }
+  void waitDisplay();                                   // returns when the last display() has reached the panel (no-op when not async)
+  uint32_t bytesSent() const { return _bytesSent; }     // RAM bytes sent to the panel since begin() (statistics)
+  uint32_t lastFlushUs() const { return _flushUs; }     // time the last flush took (display() itself when sync, the task's work when async)
+  // Fast copy of a packed 2bpp frame of exactly 192x63 (3024 bytes, the format of CasioJpeg / CasioC2v / readFrame2bpp) into the
+  // framebuffer. Same result as drawBitmap2bpp(0, 0, f, 192, 63) but without a call per pixel; falls back to it when the screen
+  // is rotated, clipped or inverted in software.
+  void blitFrame2bpp(const uint8_t* frame);
   const uint8_t* frameBuffer() const { return &fb[0][0]; }   // 16 pages x 192 columns
 
   // ---- panel settings ----
@@ -42,7 +59,7 @@ class CasioST75256 : public Print {
   void setColumnOffset(uint8_t off) { _xOff = off; }   // default 0x40
   void setMirror(bool x, bool y)    { _mirrorX = x; _mirrorY = y; }  // default x=false, y=true
   void setA0Inverted(bool inv)      { _a0Inv = inv; }  // debug only
-  void setBlockWrite(bool on)       { _block = on; }   // one SPI transaction per column run (faster, less tested)
+  void setBlockWrite(bool on)       { _block = on; }   // batched SPI (one transaction per flush, CS per run). Default: on for the full profile
   void setInvertColors(bool inv)    { _invertColors = inv; }  // software: swap black/white when drawing
   void setDisplayInverse(bool inv);                    // hardware inverse (A6/A7)
   void displayOn(bool on);
@@ -108,11 +125,22 @@ class CasioST75256 : public Print {
   void fadeTo(uint16_t target, uint16_t ms);
   uint16_t getVop() const { return _vop; }
 
+  // ---- v1.6.0: anti-aliased drawing (uses the 2 middle grays; coordinates may be fractional) ----
+  // Blend `color` over the pixel already there: coverage 0..255.
+  void blendPixel(int16_t x, int16_t y, uint8_t color, uint8_t coverage);
+  void drawLineAA(float x0, float y0, float x1, float y1, uint8_t color = 3);          // Wu line, 1 px wide
+  void drawCircleAA(float cx, float cy, float r, uint8_t color = 3);                    // 1 px ring
+  void fillCircleAA(float cx, float cy, float r, uint8_t color = 3);
+
   // ---- text (5x7 font in a 6x8 cell, works with print()/println()) ----
   void setCursor(int16_t x, int16_t y) { _cx = x; _cy = y; }
   void setTextSize(uint8_t s)          { _ts = s ? s : 1; }
   void setTextColor(uint8_t fg, int16_t bg = -1) { _fg = fg; _bg = bg; }  // bg -1 = transparent
   void setTextWrap(bool w)             { _wrap = w; }                      // default true
+  // v1.6.0: for text size >= 2 with the built-in 5x7 font or 1-bit Unicode fonts, scale with smoothed (grayscale) edges instead of
+  // plain pixel doubling. Default on for the full profile, off for lite.
+  void setTextSmooth(bool on)          { _smooth = on; }
+  bool textSmooth() const              { return _smooth; }
   // Custom font (GFXfont, see gfxfont.h). With a custom font the cursor y is the text BASELINE
   // (like Adafruit GFX); setFont(nullptr) goes back to the built-in 5x7 font (cursor y = top).
   void setFont(const GFXfont* f)       { _font = f; }
@@ -153,9 +181,24 @@ class CasioST75256 : public Print {
   // Name your own icons once you know their columns (see the IconSweep example):
   //   lcd.defineIcon(0, 8, 15);   // id 0 = columns 8..15
   //   lcd.icon(0, true);
-  static const uint8_t MAX_ICONS = 32;
+  static const uint8_t MAX_ICONS = CASIO_MAX_ICONS;   // 32 (lite) / 64 (full)
   void defineIcon(uint8_t id, int16_t x0, int16_t x1);
   void icon(uint8_t id, bool on = true);
+  // v1.6.0: smarter icon row. Name an icon once, then use the name; blink it; show levels; keep the column map as text.
+  //   lcd.iconDefine("FIX", 8, 15);   lcd.iconOn("FIX");   lcd.iconBlink(lcd.iconId("FIX"), 500);
+  int8_t  iconDefine(const char* name, int16_t x0, int16_t x1);   // up to 7 characters; same name again updates it. Returns the id or -1
+  int8_t  iconId(const char* name) const;                         // -1 when unknown
+  void    iconOn(const char* name, bool on = true) { int8_t i = iconId(name); if (i >= 0) icon((uint8_t)i, on); }
+  void    iconToggle(uint8_t id);
+  bool    iconIsOn(uint8_t id) const;
+  // Blink: period in ms, duty = percent of the period it is lit. Needs iconUpdate(millis()) in loop(). period 0 stops it and leaves `on`.
+  void    iconBlink(uint8_t id, uint16_t periodMs, uint8_t dutyPercent = 50, bool onWhenStopped = false);
+  bool    iconUpdate(uint32_t nowMs);                             // returns true when something changed (display() then sends only the icon row)
+  // Bars: lights ids firstId .. firstId+level-1 and clears the rest of the `count` ids (battery, signal, volume ...).
+  void    iconLevel(uint8_t firstId, uint8_t count, uint8_t level);
+  // The map as text, e.g. "FIX=8-15;SCI=16-23;#5=40-47" (unnamed icons are "#id"). Save it in a file after IconSweep, load it at boot.
+  size_t  iconMapSave(char* out, size_t cap) const;               // returns the length written (0 if cap too small)
+  uint8_t iconMapLoad(const char* text);                          // returns how many icons were defined
 
   // ---- HAUNTED FX (v0.5.0): effects that work on the framebuffer, call display() afterwards ----
   void fxSeed(uint32_t s)            { _rng = s ? s : 1; }          // seed the effect RNG (esp_random() etc.)
@@ -190,8 +233,15 @@ class CasioST75256 : public Print {
   void writeData(uint8_t d)    { tx(d, true); }
 
  private:
-  void tx(uint8_t b, bool data);
-  void sendRun(uint8_t page, int16_t c0, int16_t c1);
+  void tx(uint8_t b, bool data);        // waits for the display task first
+  void txRaw(uint8_t b, bool data);     // the 1.5.0 byte-at-a-time transfer
+  void bw(bool data, const uint8_t* p, size_t n);   // set A0, push n bytes (inside an open transaction)
+  void blockCmd(uint8_t c);
+  void sendRun(const uint8_t (*src)[WIDTH], uint8_t page, int16_t c0, int16_t c1);
+  void flushFrom(const uint8_t (*src)[WIDTH], bool all);
+  void asyncAcquire(); void asyncKick(); void asyncStop(); void asyncLoop();
+  static void asyncEntry(void* self);
+  void drawMaskSmooth(int16_t x, int16_t y, const uint8_t* mask, int16_t mw, int16_t mh, uint8_t size, uint8_t fg);
   void initSequence();
   void setRam(int16_t col, int16_t row, uint8_t c);
   uint8_t getRam(int16_t col, int16_t row);
@@ -209,7 +259,7 @@ class CasioST75256 : public Print {
   uint8_t _rot = 0;
   uint16_t _vop = 123;
   int16_t _clip[4] = {-32768, -32768, 32767, 32767};
-  const UFont* _uf[4];
+  const UFont* _uf[CASIO_MAX_UFONTS];
   uint8_t _nU = 0, _u8n = 0;
   uint32_t _u8cp = 0;
   int16_t _lastX = 0;
@@ -218,10 +268,15 @@ class CasioST75256 : public Print {
   uint32_t rnd() { _rng ^= _rng << 13; _rng ^= _rng >> 17; _rng ^= _rng << 5; return _rng; }
   const GFXfont* _font = nullptr;
   bool _mirrorX = false, _mirrorY = true;
-  bool _a0Inv = false, _block = false, _invertColors = false, _wrap = true, _forceAll = true;
+  bool _a0Inv = false, _block = CASIO_DEFAULT_BLOCK, _invertColors = false, _wrap = true, _forceAll = true, _smooth = CASIO_DEFAULT_SMOOTH, _snapAll = false;
   int16_t _cx = 0, _cy = 0, _bg = -1;
   uint8_t _ts = 1, _fg = 3;
   int16_t _iconX0[MAX_ICONS], _iconX1[MAX_ICONS];
+  char _iconName[MAX_ICONS][8];
+  uint16_t _blinkPeriod[MAX_ICONS]; uint8_t _blinkDuty[MAX_ICONS]; bool _blinkLast[MAX_ICONS]; bool _blinkAny = false;
+  struct AsyncState; AsyncState* _as = nullptr;
+  uint32_t _bytesSent = 0, _flushUs = 0;
+  uint8_t snap[16][WIDTH];   // frame handed to the display task
   uint8_t fb[16][WIDTH];     // [page][ram column], 4 pixels per byte
   uint8_t sent[16][WIDTH];   // what the LCD RAM currently holds (for diffing)
 };

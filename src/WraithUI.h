@@ -12,54 +12,55 @@
 #pragma once
 #include "CasioST75256.h"
 #include "CasioTween.h"
+// Pool sizes below follow the build profile (CasioConfig.h): the first number is the lite value, the second the full one.
 
 #ifndef WRAITH_MAX_WIDGETS
-#define WRAITH_MAX_WIDGETS 40
+#define WRAITH_MAX_WIDGETS CASIO_PICK(40, 200)
 #endif
 #ifndef WRAITH_TEXT_POOL
-#define WRAITH_TEXT_POOL 2048
+#define WRAITH_TEXT_POOL CASIO_PICK(2048, 16384)
 #endif
 #ifndef WRAITH_MAX_ANIMS
-#define WRAITH_MAX_ANIMS 8
+#define WRAITH_MAX_ANIMS CASIO_PICK(8, 24)
 #endif
 #ifndef WRAITH_MAX_TIMERS
-#define WRAITH_MAX_TIMERS 4
+#define WRAITH_MAX_TIMERS CASIO_PICK(4, 12)
 #endif
 #ifndef WRAITH_EVENT_QUEUE
-#define WRAITH_EVENT_QUEUE 16          // queued events (see setDeferred)
+#define WRAITH_EVENT_QUEUE CASIO_PICK(16, 64)          // queued events (see setDeferred)
 #endif
 #ifndef WRAITH_MAX_CLASSES
-#define WRAITH_MAX_CLASSES 8           // style classes (defineClass)
+#define WRAITH_MAX_CLASSES CASIO_PICK(8, 16)           // style classes (defineClass)
 #endif
 #ifndef WRAITH_TOAST_QUEUE
-#define WRAITH_TOAST_QUEUE 4
+#define WRAITH_TOAST_QUEUE CASIO_PICK(4, 8)
 #endif
 #ifndef WRAITH_CLIP_SIZE
-#define WRAITH_CLIP_SIZE 96            // clipboard bytes (0 = no clipboard)
+#define WRAITH_CLIP_SIZE CASIO_PICK(96, 512)            // clipboard bytes (0 = no clipboard)
 #endif
 #ifndef WRAITH_CANVAS_POOL
-#define WRAITH_CANVAS_POOL 4096        // bytes for canvas widgets, 2 bits per pixel (0 = no canvas); a full screen is 3024
+#define WRAITH_CANVAS_POOL CASIO_PICK(4096, 32768)        // bytes for canvas widgets, 2 bits per pixel (0 = no canvas); a full screen is 3024
 #endif
 #ifndef WRAITH_MAX_CANVAS
-#define WRAITH_MAX_CANVAS 4
+#define WRAITH_MAX_CANVAS CASIO_PICK(4, 8)
 #endif
 #ifndef WRAITH_I18N_POOL
-#define WRAITH_I18N_POOL 1024          // bytes for languages loaded at run time (loadLanguage), 0 = static tables only
+#define WRAITH_I18N_POOL CASIO_PICK(1024, 8192)          // bytes for languages loaded at run time (loadLanguage), 0 = static tables only
 #endif
 #ifndef WRAITH_I18N_MAX
-#define WRAITH_I18N_MAX 40             // entries for languages loaded at run time
+#define WRAITH_I18N_MAX CASIO_PICK(40, 160)             // entries for languages loaded at run time
 #endif
 #ifndef WRAITH_I18N_LANGS
-#define WRAITH_I18N_LANGS 4
+#define WRAITH_I18N_LANGS CASIO_PICK(4, 8)
 #endif
 #ifndef WRAITH_ITEM_PTRS
-#define WRAITH_ITEM_PTRS 32            // item pointers for setItemsText()
+#define WRAITH_ITEM_PTRS CASIO_PICK(32, 128)            // item pointers for setItemsText()
 #endif
 #ifndef WRAITH_MAX_MENUS
-#define WRAITH_MAX_MENUS 2
+#define WRAITH_MAX_MENUS CASIO_PICK(2, 6)
 #endif
 #ifndef WRAITH_MAX_FONTS
-#define WRAITH_MAX_FONTS 6             // fonts registered by name (registerFont)
+#define WRAITH_MAX_FONTS CASIO_PICK(6, 12)             // fonts registered by name (registerFont)
 #endif
 #if WRAITH_MAX_WIDGETS > 254
 #error "WRAITH_MAX_WIDGETS must be 254 or less (ids are 8 bit, 255 = none)"
