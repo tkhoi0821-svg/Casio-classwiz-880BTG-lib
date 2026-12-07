@@ -3,6 +3,13 @@
 All notable changes. Versions before 1.0.0 were developed without access to the real panel for most of the new
 features; see "Verified vs not verified" in the README.
 
+## 1.7.0 (in progress)
+- **PNG icon pipeline:** the symbol font is now generated from PNG files (`icons/12`, `icons/14`, `icons/22`, registry `icons/icons.txt`) by `tools/icons2c.py`
+  (`add`, `check`, `build`, `export`, `sheet`). Every size is its own artwork, so a small size can be redrawn by hand; code points never change. The 53 old icons
+  round-trip byte for byte into the 1.6.0 fonts. **125 icons** now (72 new: navigation, media transport, edit actions, status, weather, tech) in
+  `UFONT_SYM_15/16/26` and `SYM_*`; `docs/symbols.png` is a numbered sheet. Test: `symbols_test` (every string valid UTF-8, present and inked in all three fonts).
+- Planned next: WraithUI 4 (dirty rectangles, virtual lists, new widgets, tokens / theme), `drawPng` on the full profile.
+
 ## 1.6.0
 Aimed at strong chips (ESP32-P4). **No breaking API change:** every 1.5.0 sketch builds as before, and on the ESP32-S3 (the `lite` profile) behaves as before.
 - **Build profiles** (`CasioConfig.h`): the library picks `full` (ESP32-P4) or `lite` (everything else) at compile time; force one with `-DCASIO_PROFILE_FULL` /
