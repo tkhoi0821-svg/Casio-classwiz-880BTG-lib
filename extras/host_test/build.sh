@@ -26,6 +26,7 @@ $CXX -o calc_test calc_test.cpp $S/CasioCalc.cpp $S/CasioMath.cpp $ALL || exit 1
 $CXX -o buttonmatrix_test buttonmatrix_test.cpp $WRAITH $ALL || exit 1
 g++ -std=gnu++2b $OPT -pthread -I../idf_mock -I../../idf/compat -I$S -o idf_shim_test ../idf_shim_test.cpp ../idf_mock/idf_mock.cpp ../../idf/compat/casio_idf_compat.cpp $WRAITH $S/CasioST75256.cpp || exit 1
 $CXX -o font15_test font15_test.cpp $ALL || exit 1
+$CXX -o symbols_test symbols_test.cpp $ALL || exit 1
 # 1.6.0: lite profile, then full profile with the std::thread display task, then the hardware JPEG glue against its mock
 $CXX -pthread -o v160_test v160_test.cpp $S/CasioJpeg.cpp $S/CasioMjpeg.cpp $ALL || exit 1
 g++ -std=c++17 $OPT -I. -I$S -pthread -DCASIO_PROFILE_FULL -DCASIO_HOST_ASYNC -o v160_full_test v160_test.cpp $S/CasioJpeg.cpp $S/CasioMjpeg.cpp $ALL || exit 1
@@ -33,5 +34,5 @@ g++ -std=c++17 $OPT -I. -I../idf_mock -I$S -DCASIO_PROFILE_FULL -o hwjpeg_test h
 $CXX -o qr_test qr_test.cpp $S/CasioQR.cpp $ALL || exit 1
 $CXX -o qrdump qrdump.cpp $S/CasioQR.cpp $ALL || exit 1
 $CXX -o qrwifi qrwifi.cpp $S/CasioQR.cpp $ALL || exit 1
-./core_test && ./unicode_test | tail -1 && ./wraith_test && ./wraith2_test && ./wraith3_test && ./wraith4_test && ./telex_test && ./math_test && ./calc_test && ./wcalc_test && ./buttonmatrix_test && ./idf_shim_test && ./extra_test && ./font15_test && ./qr_test && ./v160_test && ./v160_full_test && ./hwjpeg_test || exit 1
+./core_test && ./unicode_test | tail -1 && ./wraith_test && ./wraith2_test && ./wraith3_test && ./wraith4_test && ./telex_test && ./math_test && ./calc_test && ./wcalc_test && ./buttonmatrix_test && ./idf_shim_test && ./extra_test && ./font15_test && ./qr_test && ./symbols_test && ./v160_test && ./v160_full_test && ./hwjpeg_test || exit 1
 python3 run_tests.py && python3 run_tests2.py && python3 run_tests3.py && python3 run_tests4.py && python3 smoke.py

@@ -29,13 +29,17 @@ if os.path.exists(NOTO):
         check(m and int(m.group(1)) == len(want) and int(m.group(2)) == 16 and int(m.group(3)) >= 28 and int(m.group(4)) > 300, 'scanned font renders: ' + o.strip())
 else:
     print('Noto CJK not installed: --scan test skipped')
-# symbol macros agree with the generator's list
-lst = subprocess.run([sys.executable, os.path.join(ROOT, 'tools', 'make_symbols.py'), '--list'], capture_output=True, text=True).stdout.strip().split('\n')
+# symbol macros agree with the PNG registry (icons/icons.txt), and the registry still starts with the 53 original vector icons at the same code points
+reg = [l.split('#')[0].split() for l in open(os.path.join(ROOT, 'icons', 'icons.txt')) if l.split('#')[0].strip()]
 mac = re.findall(r'#define (SYM_\w+)\s+"(\\x..\\x..\\x..)"\s+// U\+([0-9A-F]{4})', open(os.path.join(ROOT, 'src', 'CasioSymbols.h')).read())
-check(len(lst) == len(mac) == 53, f'symbol count {len(lst)} / {len(mac)}')
-for l, (name, esc, cp) in zip(lst, mac):
-    n = int(cp, 16); b = [0xE0 | (n >> 12), 0x80 | ((n >> 6) & 0x3F), 0x80 | (n & 0x3F)]
-    check(l == f'U+{cp} {name}' and esc == ''.join('\\x%02X' % x for x in b), f'symbol {name}')
+check(len(reg) == len(mac) >= 125, f'symbol count {len(reg)} / {len(mac)}')
+lst = subprocess.run([sys.executable, os.path.join(ROOT, 'tools', 'make_symbols.py'), '--list'], capture_output=True, text=True).stdout.strip().split('\n')
+check(len(lst) == 53 and all(reg[i][0] == l.split('SYM_')[1] and reg[i][1] == l[2:6] for i, l in enumerate(lst)), 'registry keeps the original 53 icons and code points')
+for (n, cp, *_), (name, esc, cp2) in zip(sorted(reg, key=lambda e: int(e[1], 16)), mac):
+    v = int(cp2, 16); b = [0xE0 | (v >> 12), 0x80 | ((v >> 6) & 0x3F), 0x80 | (v & 0x3F)]
+    check(name == 'SYM_' + n and cp == cp2 and esc == ''.join('\\x%02X' % x for x in b), f'symbol {name}')
+r = subprocess.run([sys.executable, os.path.join(ROOT, 'tools', 'icons2c.py'), 'check'], capture_output=True, text=True)
+check(r.returncode == 0 and r.stdout.strip().endswith('OK'), 'icons2c check: ' + r.stdout.strip()[-80:])
 r = subprocess.run([sys.executable, os.path.join(ROOT, 'tools', 'font_sizes.py')], capture_output=True, text=True)
 check(r.returncode == 0 and 'CasioFont_VI_15.h' in r.stdout and 'all headers together' in r.stdout, 'font_sizes')
 r = subprocess.run([sys.executable, os.path.join(ROOT, 'tools', 'gen_api.py')], capture_output=True, text=True)
