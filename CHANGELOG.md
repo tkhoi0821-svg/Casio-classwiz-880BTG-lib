@@ -3,6 +3,18 @@
 All notable changes. Versions before 1.0.0 were developed without access to the real panel for most of the new
 features; see "Verified vs not verified" in the README.
 
+## 1.8.0
+- **`CasioPng`** (new): PNG decoder with the library's own inflate (no external code). All color types (gray, RGB, palette, gray+alpha, RGBA) at 1, 2, 4, 8 and 16 bits, all five filters,
+  tRNS (palette alpha and color key), split IDAT chunks. Streaming: rows go straight into the 192x63 accumulators, so a 1920x1080 PNG needs no 8 MB buffer (heap: 32 KB
+  inflate window + two rows + the 48 KB accumulators). `show()` fits a picture on the screen with every `CasioJpeg` look setting (dither, fit, sharpen, auto level);
+  `drawAt()` draws at native size with the PNG's transparency (icons, logos), clipped by the screen / clip rect. Interlaced (Adam7) files return `ERR_UNSUPPORTED`; CRC / Adler are not checked.
+  `CasioJpeg` gained the row-by-row `grayBegin()` / `grayRow()` / `grayEnd()` that this uses (`fromGray()` is built on it, same results).
+- **WraithUI:** `badge()` and `chip()` pills sized to their text (a chip is outlined, `setValue(id, 1)` fills it).
+- New `tools/bin2c.py` (embed any file as a PROGMEM array), example `PngViewer`, `docs/PNG.md`.
+- Tests: `run_tests5.py` (110 generated PNGs: every color type and depth, all filters, stored / fixed / dynamic blocks, split chunks, 800 to 2600 px sources, all dithers and fits,
+  `drawAt` blending and clipping, error cases, 300 fuzzed files; also run with the decoder under ASan + UBSan) and badge / chip checks in `wraith5_test`.
+  On a PC a 1920x1080 RGB PNG decodes in about 60 ms; on the P4 it will be several times slower (not measured). **Not verified on real hardware.**
+
 ## 1.7.0
 - **PNG icon pipeline:** the symbol font is now generated from PNG files (`icons/12`, `icons/14`, `icons/22`, registry `icons/icons.txt`) by `tools/icons2c.py`
   (`add`, `check`, `build`, `export`, `sheet`). Every size is its own artwork, so a small size can be redrawn by hand; code points never change. The 53 old icons

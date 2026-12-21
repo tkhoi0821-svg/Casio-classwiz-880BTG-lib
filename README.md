@@ -1,4 +1,4 @@
-# CasioST75256 1.7.0
+# CasioST75256 1.8.0
 
 Author: GrayKazu
 
@@ -55,13 +55,14 @@ void loop() {}
 | Animation | 10 easing functions and a tween | `CasioTween.h` |
 | QR codes | versions 1-10, numeric/alphanumeric/byte, all ECC levels, Wi-Fi helper | `CasioQR.h` |
 | Speed (1.6) | **build profiles** (`full` on the ESP32-P4, `lite` elsewhere, picked at compile time), batched SPI, **background display task** (`setAsync`), `blitFrame2bpp`, hardware JPEG on the P4, `fromGray()`; see `docs/PERFORMANCE.md` | `CasioConfig.h`, `CasioST75256.h`, `CasioJpeg.h` |
+| Images (1.8) | **`CasioPng`**: PNG decoder (all color types and depths, palette, alpha; streaming, no big buffer) - `show()` fits a picture on the screen, `drawAt()` draws icons with transparency; `tools/bin2c.py` embeds a file; badge / chip pills in WraithUI | `CasioPng.h`, `docs/PNG.md` |
 | Lists (1.7) | `vlist()` virtual list of up to 32767 rows with icons, smooth round widgets, 125 PNG-based icons (`tools/icons2c.py`) | `WraithUI.h`, `docs/SYMBOLS.md` |
 | Quality (1.6) | anti-aliased line / circle, smooth scaled text, 3 more dithers, sharpen, auto level, named / blinking icons | same |
 | Video | `CasioJpeg` (JPEG -> 192x63 2 bpp), `CasioMjpegPlayer` (any `Stream`), `CasioC2vPlayer` (pre-baked, tiny, no JPEG decoding) | `CasioJpeg.h`, `CasioMjpeg.h`, `CasioC2v.h` |
 | PC tools | `tools/img2c.py` (image -> array), `tools/font2c.py` (font -> header, 1-bit or antialiased; `--scan` keeps only the characters your sketch uses, so any size / any script costs a few hundred bytes), `tools/make_symbols.py` (icons at any size), `tools/c2vtool.py` (video/GIF -> .c2v and back), `tools/font_sizes.py` (flash cost of each font header), `tools/gen_api.py` | `tools/` |
 
 API reference: `docs/API.md` (generated from the headers by `tools/gen_api.py`), WraithUI guide: `docs/WRAITHUI.md`,
-Arduino IDE highlighting: `keywords.txt`. The examples folder has 22 sketches: `WraithIcons`, `P4Speed`, `Basic`, `Animation`, `IconSweep`, `Showcase`, `Dashboard`, `Haunted`, `Fonts`,
+Arduino IDE highlighting: `keywords.txt`. The examples folder has 23 sketches: `PngViewer`, `WraithIcons`, `P4Speed`, `Basic`, `Animation`, `IconSweep`, `Showcase`, `Dashboard`, `Haunted`, `Fonts`,
 `UnicodeDemo`, `UnicodeCompact`, `WraithDemo`, `WraithShowcase`, `WraithKeyboard`, `WraithLauncher`, `WraithCalculator`, `WraithScripting`, `Calculator`, `ConsoleDemo`, `QrDemo`, `MjpegPlayer`, `C2vPlayer`.
 
 ### Unicode text in three lines

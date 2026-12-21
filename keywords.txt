@@ -491,3 +491,10 @@ setCount	KEYWORD2
 scrollToRow	KEYWORD2
 setSmoothShapes	KEYWORD2
 fillArcAA	KEYWORD2
+CasioPng	KEYWORD1
+drawAt	KEYWORD2
+grayBegin	KEYWORD2
+grayRow	KEYWORD2
+grayEnd	KEYWORD2
+badge	KEYWORD2
+chip	KEYWORD2
