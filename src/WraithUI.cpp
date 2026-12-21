@@ -185,6 +185,12 @@ uint8_t WraithUI::alloc(uint8_t type, uint8_t scr, int16_t x, int16_t y, int16_t
   return NONE;
 }
 uint8_t WraithUI::panel(uint8_t s, int16_t x, int16_t y, int16_t w, int16_t h) { return alloc(T_PANEL, s, x, y, w, h); }
+uint8_t WraithUI::badge(uint8_t s, int16_t x, int16_t y, const char* t, uint16_t cap) {
+  uint8_t i = alloc(T_PILL, s, x, y, 0, 0); if (i != NONE) { initText(_w[i], t, cap); _w[i].align = CENTER; _w[i].val = 1; } return i;
+}
+uint8_t WraithUI::chip(uint8_t s, int16_t x, int16_t y, const char* t, bool sel, uint16_t cap) {
+  uint8_t i = alloc(T_PILL, s, x, y, 0, 0); if (i != NONE) { initText(_w[i], t, cap); _w[i].align = CENTER; _w[i].val = sel ? 1 : 0; } return i;
+}
 uint8_t WraithUI::label(uint8_t s, int16_t x, int16_t y, int16_t w, const char* t, Align a, uint16_t cap) {
   uint8_t i = alloc(T_LABEL, s, x, y, w, 0); if (i != NONE) { initText(_w[i], t, cap); _w[i].align = a; } return i;
 }
@@ -610,6 +616,7 @@ int16_t WraithUI::naturalW(W& w) {
   switch (w.type) {
     case T_LABEL: return _lcd.textWidth(text(&w - _w));
     case T_BUTTON: return _lcd.textWidth(text(&w - _w)) + 10;
+    case T_PILL: return _lcd.textWidth(text(&w - _w)) + 9;
     case T_CHECK: return _lcd.textWidth(text(&w - _w)) + 14;
     case T_TOGGLE: return 22;
     default: return w.w > 0 ? w.w : 20;
@@ -623,6 +630,7 @@ int16_t WraithUI::naturalH(W& w, int16_t cw) {
   switch (w.type) {
     case T_LABEL: return (w.longMode == LONG_WRAP && cw > 0) ? (int16_t)(_lcd.measureWrapped(text(&w - _w), cw) * fh) : fh;
     case T_BUTTON: case T_INPUT: case T_DROPDOWN: case T_SPINBOX: return fh + 6;
+    case T_PILL: return fh + 3;
     case T_CHECK: return imax(9, fh);
     case T_TOGGLE: return 11;
     default: return w.h > 0 ? w.h : fh;

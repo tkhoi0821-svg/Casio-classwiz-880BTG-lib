@@ -111,6 +111,15 @@ void WraithUI::drawWidget(uint8_t id, int16_t ax, int16_t ay, bool foc) {
       } else { Rect old = pushClip(ax, ay, w.w, w.h); _lcd.setCursor(ax, ay); _lcd.print(t); popClip(old); }
       break;
     }
+    case T_PILL: {
+      bool filled = w.val != 0; int16_t rr = w.h / 2;
+      if (filled) { _lcd.fillRoundRect(ax, ay, w.w, w.h, rr, dis ? c.dis : c.fg); _lcd.setTextColor(c.bg < 4 ? c.bg : 0); }
+      else { _lcd.drawRoundRect(ax, ay, w.w, w.h, rr, dis ? c.dis : c.border); _lcd.setTextColor(dis ? c.dis : c.fg); }
+      Rect old = pushClip(ax + 1, ay, w.w - 2, w.h);
+      textIn(t, ax, ay + (w.h - fh) / 2 + 1, w.w, CENTER);
+      popClip(old);
+      break;
+    }
     case T_BUTTON: {
       bool inv = (foc || pressed) && !dis;
       if (inv) { _lcd.fillRoundRect(ax, ay, w.w, w.h, c.radius, c.fbg); _lcd.setTextColor(c.ffg); }

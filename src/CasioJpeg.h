@@ -48,6 +48,10 @@ class CasioJpeg {
   bool hardwareActive() const { return _hw; }
   // Resize + dither any 8-bit luma image (a camera Y plane, a render, ...) into `out` with the same fit / look settings as decode().
   Result fromGray(const uint8_t* gray, uint16_t w, uint16_t h, size_t stride, uint8_t* out);
+  // The same, one row at a time (1.8.0): the image never has to be in memory. grayBegin(w, h); grayRow(0..h-1, row of w luma bytes) in order; grayEnd(out).
+  Result grayBegin(uint16_t w, uint16_t h);
+  void   grayRow(uint16_t y, const uint8_t* row);
+  Result grayEnd(uint8_t* out);
 
   // ---- info about the last decoded frame ----
   uint16_t srcWidth()  const { return _W; }
@@ -64,6 +68,8 @@ class CasioJpeg {
   Result setupMaps();
   Result decodeScan();
   void   finish(uint8_t* out);
+  uint32_t* _rs = nullptr; size_t _rsCap = 0; int _gcur = -1, _gRows = 0, _gW = 0;
+  void   grayFlush();
   void   postProcess();
   void   quantize(uint8_t* out);
   Result hwDecode(const uint8_t* jpg, size_t len, uint8_t* out);

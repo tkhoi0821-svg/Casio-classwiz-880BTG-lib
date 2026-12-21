@@ -127,6 +127,10 @@ class WraithUI {
   // With a status bar (see statusbar) y = 0 is the first row below the bar.
   uint8_t panel   (uint8_t scr, int16_t x, int16_t y, int16_t w, int16_t h);                  // container, optional border/fill; w/h 0 = fit the content
   uint8_t label   (uint8_t scr, int16_t x, int16_t y, int16_t w, const char* text, Align a = LEFT, uint16_t cap = 0);
+  // 1.8.0: pills, sized to their text (like a label with w = 0). badge: filled, for counts and states ("3", "NEW"). chip: outlined tag; setValue(chip, 1) fills it
+  // (selected). Both are display only; setText() changes the text and the pill resizes. Text may start with a SYM_ icon (addFallbackFont).
+  uint8_t badge   (uint8_t scr, int16_t x, int16_t y, const char* text, uint16_t cap = 0);
+  uint8_t chip    (uint8_t scr, int16_t x, int16_t y, const char* text, bool selected = false, uint16_t cap = 0);
   uint8_t button  (uint8_t scr, int16_t x, int16_t y, int16_t w, int16_t h, const char* text, uint16_t cap = 0);
   uint8_t bar     (uint8_t scr, int16_t x, int16_t y, int16_t w, int16_t h, int16_t value = 0, int16_t mn = 0, int16_t mx = 100);
   uint8_t slider  (uint8_t scr, int16_t x, int16_t y, int16_t w, int16_t mn, int16_t mx, int16_t value, int16_t step = 1);
@@ -395,7 +399,7 @@ class WraithUI {
  private:
   enum Type : uint8_t { T_FREE, T_LABEL, T_BUTTON, T_BAR, T_SLIDER, T_TOGGLE, T_CHECK, T_LIST, T_GAUGE, T_CHART, T_PANEL, T_TEXTAREA,
                         T_INPUT, T_DROPDOWN, T_ROLLER, T_SPINBOX, T_TABVIEW, T_ARC, T_METER, T_LED, T_SPINNER, T_IMAGE, T_TABLE, T_CUSTOM, T_KEYBOARD,
-                        T_SCALE, T_CALENDAR, T_MENU, T_ICONGRID, T_CANVAS };
+                        T_SCALE, T_CALENDAR, T_MENU, T_ICONGRID, T_CANVAS, T_PILL };
   enum : uint8_t { F_VISIBLE = 1, F_ENABLED = 2, F_FONTSET = 4, F_SCROLL = 8, F_VERT = 16, F_FOLLOW = 32, F_INTERACT = 64, F_HEADER = 128 };
   enum : uint8_t { F2_KEY = 1, F2_TELEX_ON = 2, F2_TELEX_OFF = 4, F2_EDIT = 8, F2_CONTEXT = 16, F2_LABELS = 32, F2_KEYS = 64, F2_VIRT = 128 };
   struct W {

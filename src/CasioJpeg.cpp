@@ -21,7 +21,7 @@ CasioJpeg::CasioJpeg() {
       }
   }
 }
-CasioJpeg::~CasioJpeg() { if (_acc) free(_acc); hwFree(); }
+CasioJpeg::~CasioJpeg() { if (_acc) free(_acc); if (_rs) free(_rs); hwFree(); }
 
 // ---------------- tables ----------------
 void CasioJpeg::buildHuff(Huff& h) {
@@ -465,34 +465,52 @@ CasioJpeg::Result CasioJpeg::decode(const uint8_t* jpg, size_t len, uint8_t* out
   return OK;
 }
 
-CasioJpeg::Result CasioJpeg::fromGray(const uint8_t* g, uint16_t w, uint16_t h, size_t stride, uint8_t* out) {
-  if (!g || !out || !w || !h) return ERR_FORMAT;
-  if (stride < w) stride = w;
+CasioJpeg::Result CasioJpeg::grayBegin(uint16_t w, uint16_t h) {
+  if (!w || !h) return ERR_FORMAT;
   _W = w; _H = h;
-  Result r = setupMaps();                       // sets _shift from the size: for a plain image we never reduce
+  Result r = setupMaps();                       // may choose an IDCT-style reduction (_shift) for big sizes: rows are box-averaged by it
   if (r != OK) return r;
   if (!_acc) { _acc = (uint32_t*)malloc(sizeof(uint32_t) * OUT_W * OUT_H); if (!_acc) return ERR_MEMORY; }
   memset(_acc, 0, sizeof(uint32_t) * OUT_W * OUT_H);
-  // setupMaps() may have chosen an IDCT reduction (_shift > 0) for big sizes; a plain image is box-averaged by that factor first
-  int sh = _shift, f = 1 << sh;
-  for (int Y = 0; Y < _rh; Y++) {
-    int dy = _ymap[Y];
-    if (dy < 0) continue;
+  if ((size_t)_rw > _rsCap) { free(_rs); _rs = (uint32_t*)malloc(sizeof(uint32_t) * _rw); _rsCap = _rs ? _rw : 0; if (!_rs) return ERR_MEMORY; }
+  memset(_rs, 0, sizeof(uint32_t) * _rw);
+  _gcur = -1; _gRows = 0; _gW = w;
+  return OK;
+}
+void CasioJpeg::grayFlush() {                    // add the finished reduced row to the accumulators
+  if (_gcur < 0 || _gcur >= _rh) return;
+  int dy = _ymap[_gcur], f = 1 << _shift;
+  if (dy >= 0) {
     uint32_t* row = _acc + dy * OUT_W;
     for (int X = 0; X < _rw; X++) {
-      int dx = _xmap[X];
-      if (dx < 0) continue;
-      uint32_t sum = 0, cnt = 0;
-      for (int j = 0; j < f; j++) {
-        int yy = Y * f + j; if (yy >= h) break;
-        const uint8_t* p = g + (size_t)yy * stride;
-        for (int i = 0; i < f; i++) { int xx = X * f + i; if (xx >= w) break; sum += p[xx]; cnt++; }
-      }
-      if (cnt) row[dx] += (sum + cnt / 2) / cnt;
+      int dx = _xmap[X]; if (dx < 0) continue;
+      int cols = _gW - X * f; if (cols > f) cols = f;
+      uint32_t cnt = (uint32_t)cols * _gRows;
+      if (cnt) row[dx] += (_rs[X] + cnt / 2) / cnt;
     }
   }
+  memset(_rs, 0, sizeof(uint32_t) * _rw); _gRows = 0;
+}
+void CasioJpeg::grayRow(uint16_t y, const uint8_t* row) {
+  if (!_rs || !row) return;
+  int Y = y >> _shift;
+  if (Y != _gcur) { grayFlush(); _gcur = Y; }
+  for (int x = 0; x < _gW; x++) _rs[x >> _shift] += row[x];
+  _gRows++;
+}
+CasioJpeg::Result CasioJpeg::grayEnd(uint8_t* out) {
+  if (!_rs || !out) return ERR_FORMAT;
+  grayFlush(); _gcur = -1;
   finish(out);
   return OK;
+}
+CasioJpeg::Result CasioJpeg::fromGray(const uint8_t* g, uint16_t w, uint16_t h, size_t stride, uint8_t* out) {
+  if (!g || !out || !w || !h) return ERR_FORMAT;
+  if (stride < w) stride = w;
+  Result r = grayBegin(w, h);
+  if (r != OK) return r;
+  for (int y = 0; y < h; y++) grayRow((uint16_t)y, g + (size_t)y * stride);
+  return grayEnd(out);
 }
 
 // ---------------- hardware JPEG decoder (ESP32-P4) ----------------
