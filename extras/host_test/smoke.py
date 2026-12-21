@@ -10,7 +10,7 @@ if shutil.which('ffmpeg'):
     subprocess.run([sys.executable, os.path.join(HERE, '..', '..', 'tools', 'c2vtool.py'), 'encode', 'smoke_data/video.mjpeg', '-o', 'smoke_data/clip.c2v', '--fps', '10'], check=True, capture_output=True)
 # sketch -> (iterations, serial input, minimum inked pixels)
 PLAN = {
-  'Basic': (3, '', 30), 'P4Speed': (30, '', 50), 'WraithIcons': (40, 'sssssee', 80), 'Animation': (40, '', 5), 'IconSweep': (2, '', 0), 'Showcase': (4, '', 200), 'Dashboard': (60, '', 200),
+  'Basic': (3, '', 30), 'P4Speed': (30, '', 50), 'WraithIcons': (40, 'sssssee', 80), 'PngViewer': (6, '', 2100), 'Animation': (40, '', 5), 'IconSweep': (2, '', 0), 'Showcase': (4, '', 200), 'Dashboard': (60, '', 200),
   'Haunted': (1, '', 0), 'UnicodeDemo': (2, '', 100), 'UnicodeCompact': (1, '', 200), 'Fonts': (1, '', 0),
   'WraithDemo': (150, 'sddeewaq', 100), 'WraithShowcase': (250, 'esdesdsdaqes', 100), 'WraithKeyboard': (200, 'eeddesqq', 50), 'ConsoleDemo': (30, 'hello console\\nxin chao the gioi\\nu\\nd\\n', 100),
   'Calculator': (10, '7e8e9e=e', 30), 'WraithLauncher': (120, 'eeweedwaq', 100), 'WraithCalculator': (30, '1/3+1/6=r16)+c', 40), 'WraithScripting': (80, 'dddwwae', 80),
@@ -18,7 +18,7 @@ PLAN = {
 }
 FLAGS = ['-std=gnu++11', '-O1', '-g', '-fsanitize=address,undefined', '-fno-sanitize-recover=undefined', '-Wall', '-Wno-unused-variable', '-Wno-unused-parameter',
          '-I', 'examples_stub', '-I', '.', '-I', SRC]
-LIB = [os.path.join(SRC, f) for f in ('CasioST75256.cpp', 'CasioJpeg.cpp', 'CasioMjpeg.cpp', 'CasioC2v.cpp', 'CasioConsole.cpp', 'CasioQR.cpp', 'WraithUI.cpp', 'WraithWidgets.cpp', 'WraithText.cpp', 'WraithExtra.cpp', 'WraithSys.cpp', 'WraithTelex.cpp', 'WraithMath.cpp', 'CasioMath.cpp', 'CasioCalc.cpp')]
+LIB = [os.path.join(SRC, f) for f in ('CasioST75256.cpp', 'CasioJpeg.cpp', 'CasioMjpeg.cpp', 'CasioC2v.cpp', 'CasioConsole.cpp', 'CasioQR.cpp', 'CasioPng.cpp', 'WraithUI.cpp', 'WraithWidgets.cpp', 'WraithText.cpp', 'WraithExtra.cpp', 'WraithSys.cpp', 'WraithTelex.cpp', 'WraithMath.cpp', 'CasioMath.cpp', 'CasioCalc.cpp')]
 fails = 0
 ONLY = sys.argv[1:]                                   # optional: names of the sketches to run (default: all)
 for d in sorted(os.listdir(EX)):

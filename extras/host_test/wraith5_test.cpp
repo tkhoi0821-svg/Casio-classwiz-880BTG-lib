@@ -69,6 +69,18 @@ int main() {
     printf("gray pixels: shapes plain %d, smooth %d\n", g[0], g[1]);
     CHECK(g[1] > g[0] + 20);   // the plain theme already uses a gray track, so compare, do not expect zero
     u3.setSmoothShapes(CASIO_DEFAULT_SMOOTH); }
+  // badge / chip: pills sized to their text
+  { WraithUI u4(lcd); uint8_t b = u4.badge(0, 10, 10, "NEW"), c = u4.chip(0, 60, 10, "Wi-Fi"), c2 = u4.chip(0, 110, 10, "On", true);
+    lcd.clear(); u4.update(10);
+    int fh = lcd.fontHeight(); (void)fh;
+    CHECK(lcd.getPixel(10 + 4, 10 + 5) == 3 || lcd.getPixel(10 + 2, 10 + 5) == 3);           // the badge body is filled
+    int wb = 0; while (wb < 60 && lcd.getPixel(10 + wb, 10 + 5) != 0 && wb < 40) wb++;
+    int inkBadge = ink(lcd, 8, 8, 50, 24), inkChip = ink(lcd, 58, 8, 105, 24), inkSel = ink(lcd, 108, 8, 150, 24);
+    printf("pill ink: badge %d, chip %d, selected chip %d\n", inkBadge, inkChip, inkSel);
+    CHECK(inkBadge > 60 && inkChip > 40 && inkSel > inkChip);                                  // filled pills carry more ink than the outline
+    u4.setValue(c, 1); lcd.clear(); u4.update(20); CHECK(ink(lcd, 58, 8, 105, 24) > inkChip);   // selecting fills the chip
+    u4.setText(b, "NEW MESSAGES"); lcd.clear(); u4.update(30); CHECK(ink(lcd, 8, 8, 100, 24) > inkBadge);   // longer text, wider pill
+    u4.addFallbackFont(&UFONT_SYM_15); uint8_t ib = u4.badge(0, 10, 40, SYM_BELL " 3"); (void)ib; lcd.clear(); u4.update(40); CHECK(ink(lcd, 8, 38, 60, 56) > 60); }
   if (fails) { printf("WRAITH5 %d FAILED\n", fails); return 1; }
   printf("WRAITH5 OK\n"); return 0;
 }

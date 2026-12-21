@@ -196,6 +196,8 @@ Generated from the headers in `src/` by `tools/gen_api.py` (do not edit by hand)
 
 - `uint8_t panel (uint8_t scr, int16_t x, int16_t y, int16_t w, int16_t h)` - scr = screen number the widget belongs to. x/y = top-left in pixels, relative to the parent's content area when the widget has a parent (see setParent). w/h = 0 means "automatic" where that makes sense (labels, buttons, panels). With a status bar (see statusbar) y = 0 is the first row below the bar. container, optional border/fill; w/h 0 = fit the content
 - `uint8_t label (uint8_t scr, int16_t x, int16_t y, int16_t w, const char* text, Align a = LEFT, uint16_t cap = 0)`
+- `uint8_t badge (uint8_t scr, int16_t x, int16_t y, const char* text, uint16_t cap = 0)` - 1.8.0: pills, sized to their text (like a label with w = 0). badge: filled, for counts and states ("3", "NEW"). chip: outlined tag; setValue(chip, 1) fills it (selected). Both are display only; setText() changes the text and the pill resizes. Text may start with a SYM_ icon (addFallbackFont).
+- `uint8_t chip (uint8_t scr, int16_t x, int16_t y, const char* text, bool selected = false, uint16_t cap = 0)`
 - `uint8_t button (uint8_t scr, int16_t x, int16_t y, int16_t w, int16_t h, const char* text, uint16_t cap = 0)`
 - `uint8_t bar (uint8_t scr, int16_t x, int16_t y, int16_t w, int16_t h, int16_t value = 0, int16_t mn = 0, int16_t mx = 100)`
 - `uint8_t slider (uint8_t scr, int16_t x, int16_t y, int16_t w, int16_t mn, int16_t mx, int16_t value, int16_t step = 1)`
@@ -616,6 +618,9 @@ Generated from the headers in `src/` by `tools/gen_api.py` (do not edit by hand)
 - `bool useHardware(bool on)` - Decode with the ESP32-P4 hardware JPEG engine when the build has it (CASIO_HAS_HW_JPEG); a frame the engine refuses (progressive, odd sampling ...) falls back to the software decoder. Returns false when this build has no hardware decoder.
 - `bool hardwareActive() const`
 - `Result fromGray(const uint8_t* gray, uint16_t w, uint16_t h, size_t stride, uint8_t* out)` - Resize + dither any 8-bit luma image (a camera Y plane, a render, ...) into `out` with the same fit / look settings as decode().
+- `Result grayBegin(uint16_t w, uint16_t h)` - The same, one row at a time (1.8.0): the image never has to be in memory. grayBegin(w, h); grayRow(0..h-1, row of w luma bytes) in order; grayEnd(out).
+- `void grayRow(uint16_t y, const uint8_t* row)`
+- `Result grayEnd(uint8_t* out)`
 #### info about the last decoded frame
 
 - `uint16_t srcWidth() const`
